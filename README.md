@@ -1,13 +1,5 @@
 # quill-better-table-plus
 
-<p>
-  <a href="https://www.npmjs.com/package/quill-better-table-plus"><img src="https://img.shields.io/npm/v/quill-better-table-plus.svg?sanitize=true" alt="Version"></a>
-  <a href="https://npmcharts.com/compare/quill-better-table-plus?minimal=true"><img src="https://img.shields.io/npm/dm/quill-better-table-plus.svg?sanitize=true" alt="Downloads"></a>
-  <a href="https://www.npmjs.com/package/quill-better-table-plus"><img src="https://img.shields.io/npm/l/quill-better-table-plus.svg?sanitize=true" alt="License"></a>
-</p>
-
-[中文](https://github.com/seehar/quill-better-table-plus/blob/master/README-zh.md) | English
-
 > Note: This is an enhanced (Plus) version of the `quill-better-table` npm package. The original package has not been
 > maintained for a long time, and this enhanced version will be maintained and updated by me.
 
@@ -41,7 +33,7 @@ Quill.register({ 'modules/better-table-plus': QuillBetterTablePlus }, true)
 
 ## Online Demo
 
-[quill-better-table-plus Codepen Demo](https://codepen.io/seehar/pen/yLQopvq)
+Open [`demo/demo.html`](demo/demo.html) in a browser for a local demo.
 
 # Install
 
@@ -88,7 +80,7 @@ Import `Quill` and style dependencies
 ```html
 
 <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet">
-<link href="https://unpkg.com/quill-better-table-plus/dist/quill-better-table-plus.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/gh/JimmiePhlink/quill-better-table-plus@master/dist/quill-better-table-plus.css" rel="stylesheet">
 ```
 
 ## Plain JavaScript (script tag)
@@ -101,7 +93,7 @@ No bundler is needed. The UMD build defines the global `quillBetterTablePlus` (l
 <button id="insert-table">Insert table</button>
 
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
-<script src="https://unpkg.com/quill-better-table-plus/dist/quill-better-table-plus.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/JimmiePhlink/quill-better-table-plus@master/dist/quill-better-table-plus.js"></script>
 <script>
   Quill.register({ 'modules/better-table-plus': quillBetterTablePlus }, true)
 
