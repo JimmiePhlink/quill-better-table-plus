@@ -251,17 +251,11 @@
         module.insertTable(3, 3)
         return
       }
-      const [table, , cell] = module.getTable()
-      const selection = module.tableSelection
-      if (!table || !selection) {
+      // The operations work on the cell at the cursor (or on cells selected
+      // by dragging), and do nothing outside a table.
+      if (!module.getTable()[0]) {
         output.textContent = op + '(): click into a table cell first.'
         return
-      }
-      // The row and column operations work on the selected cells. A plain
-      // click doesn't always select one, so select the cell at the cursor.
-      if (selection.selectedTds.length === 0) {
-        const rect = cell.domNode.getBoundingClientRect()
-        selection.setSelection(rect, rect)
       }
       module[op]()
     }
