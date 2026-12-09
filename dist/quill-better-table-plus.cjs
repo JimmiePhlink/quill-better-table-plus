@@ -64,7 +64,7 @@ module.exports =
 /******/
 /******/ 	var hotApplyOnUpdate = true;
 /******/ 	// eslint-disable-next-line no-unused-vars
-/******/ 	var hotCurrentHash = "e4eed793ae75a4c1d6a8";
+/******/ 	var hotCurrentHash = "99ca2e749f8c600a6a6f";
 /******/ 	var hotRequestTimeout = 10000;
 /******/ 	var hotCurrentModuleData = {};
 /******/ 	var hotCurrentChildModule;
@@ -948,20 +948,43 @@ function css(domNode, rules) {
 
 /**
  * getRelativeRect
- * @param  {Object} targetRect  rect data for target element
- * @param  {Element} container  container element
- * @return {Object}             an object with rect data
+ * @param  {Object} targetRect     rect data for target element
+ * @param  {Element} container     container element
+ * @param  {Object} [containerRect] precomputed container.getBoundingClientRect(),
+ *                                  pass it when measuring many elements to avoid
+ *                                  re-reading the container rect each time
+ * @return {Object}                an object with rect data
  */
-function getRelativeRect(targetRect, container) {
-  let containerRect = container.getBoundingClientRect();
+function getRelativeRect(targetRect, container, containerRect) {
+  containerRect = containerRect || container.getBoundingClientRect();
+  const scrollLeft = container.scrollLeft;
+  const scrollTop = container.scrollTop;
   return {
-    x: targetRect.x - containerRect.x - container.scrollLeft,
-    y: targetRect.y - containerRect.y - container.scrollTop,
-    x1: targetRect.x - containerRect.x - container.scrollLeft + targetRect.width,
-    y1: targetRect.y - containerRect.y - container.scrollTop + targetRect.height,
+    x: targetRect.x - containerRect.x - scrollLeft,
+    y: targetRect.y - containerRect.y - scrollTop,
+    x1: targetRect.x - containerRect.x - scrollLeft + targetRect.width,
+    y1: targetRect.y - containerRect.y - scrollTop + targetRect.height,
     width: targetRect.width,
     height: targetRect.height
   };
+}
+
+/**
+ * measureRelativeRects
+ *  Read the rects of many elements in one pass (no DOM writes in between),
+ *  reading the container rect only once.
+ * @param  {Array} items         items to measure
+ * @param  {Element} container   container element
+ * @param  {Function} getNode    maps an item to its DOM element
+ * @return {Map}                 item -> relative rect
+ */
+function measureRelativeRects(items, container, getNode = item => item.domNode) {
+  const containerRect = container.getBoundingClientRect();
+  const rects = new Map();
+  items.forEach(item => {
+    rects.set(item, getRelativeRect(getNode(item).getBoundingClientRect(), container, containerRect));
+  });
+  return rects;
 }
 
 /**
@@ -1028,190 +1051,41 @@ function convertToHex(rgb) {
   }
   return rgb;
 }
-// CONCATENATED MODULE: ./src/contants/index.js
-const ERROR_LIMIT = 5;
-const COL_TOOL_HEIGHT = 12;
-const COL_TOOL_CELL_HEIGHT = 12;
-const ROW_TOOL_WIDTH = 12;
-const CELL_MIN_WIDTH = 50;
-const PRIMARY_COLOR = '#35A7ED';
+// CONCATENATED MODULE: ./src/utils/viewport.js
+/**
+ * Clip absolutely positioned overlay nodes (column tool, selection lines) to
+ * the visible area of a scrollable editor root, so that they do not float
+ * over the toolbar or below the editor once the table scrolls out of view.
+ *
+ * While the editor is scrolled to the very top nothing is clipped at the top
+ * edge: the column tool sits just above the table and may poke into the
+ * editor's padding, as it always has.
+ *
+ * @param {Element[]} nodes      overlay nodes; null or hidden nodes are skipped
+ * @param {Element}   container  the scrolling editor root (quill.root)
+ */
+function clipToScrollArea(nodes, container) {
+  const rect = container.getBoundingClientRect();
+  const top = container.scrollTop > 0 ? rect.top + container.clientTop : -Infinity;
+  const bottom = rect.top + container.clientTop + container.clientHeight;
 
-// CONCATENATED MODULE: ./src/modules/table-column-tool.js
-
-
-
-class table_column_tool_TableColumnTool {
-  constructor(table, quill, options) {
-    if (!table) return null;
-    this.table = table;
-    this.quill = quill;
-    this.options = options;
-    this.domNode = null;
-    this.initColTool();
-  }
-  initColTool() {
-    const parent = this.quill.root.parentNode;
-    const containerRect = parent.getBoundingClientRect();
-    const tableViewRect = this.table.parentNode.getBoundingClientRect();
-    this.domNode = document.createElement('div');
-    this.domNode.classList.add('qlbt-col-tool');
-    this.updateToolCells();
-    parent.appendChild(this.domNode);
-    css(this.domNode, {
-      width: `${tableViewRect.width}px`,
-      height: `${COL_TOOL_HEIGHT}px`,
-      left: `${tableViewRect.left - containerRect.left + parent.scrollLeft}px`,
-      top: `${tableViewRect.top - containerRect.top + parent.scrollTop - COL_TOOL_HEIGHT - 5}px`
-    });
-  }
-  createToolCell(isClassName = true) {
-    const toolCell = document.createElement('div');
-    toolCell.classList.add('qlbt-col-tool-cell');
-    const resizeHolder = document.createElement('div');
-    if (isClassName) {
-      resizeHolder.classList.add('qlbt-col-tool-cell-holder');
+  // Read every rect before writing any style, so the writes don't force a
+  // layout per node.
+  const rects = nodes.map(node => node && node.getBoundingClientRect());
+  nodes.forEach((node, i) => {
+    if (!node) return;
+    const nodeRect = rects[i];
+    if (nodeRect.width === 0 && nodeRect.height === 0) return;
+    const clipTop = Math.max(0, top - nodeRect.top);
+    const clipBottom = Math.max(0, nodeRect.bottom - bottom);
+    if (clipTop + clipBottom >= nodeRect.height) {
+      node.style.visibility = 'hidden';
+      node.style.clipPath = '';
+    } else {
+      node.style.visibility = '';
+      node.style.clipPath = clipTop || clipBottom ? `inset(${clipTop}px 0 ${clipBottom}px 0)` : '';
     }
-    css(toolCell, {
-      'height': `${COL_TOOL_CELL_HEIGHT}px`
-    });
-    toolCell.appendChild(resizeHolder);
-    return toolCell;
-  }
-  updateToolCells() {
-    const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
-    const CellsInFirstRow = tableContainer.children.tail.children.head.children;
-    const tableCols = tableContainer.colGroup().children;
-    const tableWidth = tableContainer.children.tail.domNode.clientWidth;
-    const cellsNumber = computeCellsNumber(CellsInFirstRow);
-    let existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'));
-    const totalCount = Math.max(cellsNumber, existCells.length);
-    for (let index = 0; index < totalCount; index++) {
-      let col = tableCols.at(index);
-      let colWidth = col && col.attributes.domNode.clientWidth;
-      // if cell already exist
-      let toolCell = null;
-      if (!existCells[index]) {
-        toolCell = this.createToolCell(index + 1 !== totalCount);
-        this.domNode.appendChild(toolCell);
-        this.addColCellHolderHandler(toolCell);
-        // set tool cell min-width
-        const colWidthRate = (colWidth / tableWidth * 100).toFixed(2);
-        css(toolCell, {
-          'min-width': `${colWidthRate}%`
-        });
-      } else if (existCells[index] && index >= cellsNumber) {
-        existCells[index].remove();
-      } else {
-        toolCell = existCells[index];
-        const colWidthRate = (colWidth / tableWidth * 100).toFixed(2);
-
-        // set tool cell min-width
-        css(toolCell, {
-          'min-width': `${colWidthRate}%`
-        });
-      }
-    }
-  }
-  destroy() {
-    this.domNode.remove();
-    return null;
-  }
-  addColCellHolderHandler(cell) {
-    const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
-    const $holder = cell.querySelector(".qlbt-col-tool-cell-holder");
-    let dragging = false;
-    let x0 = 0;
-    let x = 0;
-    let delta = 0;
-    let width0 = 0;
-    // helpLine relation varrible
-    let tableRect = {};
-    let cellRect = {};
-    let $helpLine = null;
-    const handleDrag = e => {
-      e.preventDefault();
-      if (dragging) {
-        x = e.clientX;
-        if (width0 + x - x0 >= CELL_MIN_WIDTH) {
-          delta = x - x0;
-        } else {
-          delta = CELL_MIN_WIDTH - width0;
-        }
-        css($helpLine, {
-          'left': `${cellRect.left + cellRect.width - 1 + delta}px`
-        });
-      }
-    };
-    const handleMouseup = e => {
-      e.preventDefault();
-      const existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'));
-      const colIndex = existCells.indexOf(cell);
-      const colBlot = tableContainer.colGroup().children.at(colIndex);
-      const nextColBlot = colBlot.next;
-      const nextCell = nextColBlot.domNode;
-      const nextCellWidth = nextCell.clientWidth;
-      if (dragging) {
-        colBlot.format('width', width0 + delta);
-        nextColBlot.format('width', nextCellWidth - delta);
-        css(cell, {
-          'min-width': `${width0 + delta}px`
-        });
-        css(nextCell, {
-          'min-width': `${nextCellWidth - delta}px`
-        });
-        x0 = 0;
-        x = 0;
-        delta = 0;
-        width0 = 0;
-        dragging = false;
-        $holder.classList.remove('dragging');
-      }
-      document.removeEventListener('mousemove', handleDrag, false);
-      document.removeEventListener('mouseup', handleMouseup, false);
-      tableRect = {};
-      cellRect = {};
-      $helpLine.remove();
-      $helpLine = null;
-      tableContainer.updateTableWidth();
-      const tableSelection = this.quill.getModule('better-table-plus').tableSelection;
-      tableSelection && tableSelection.clearSelection();
-      this.updateToolCells();
-    };
-    const handleMousedown = e => {
-      document.addEventListener('mousemove', handleDrag, false);
-      document.addEventListener('mouseup', handleMouseup, false);
-      tableRect = this.table.getBoundingClientRect();
-      cellRect = cell.getBoundingClientRect();
-      $helpLine = document.createElement('div');
-      css($helpLine, {
-        position: 'fixed',
-        top: `${cellRect.top}px`,
-        left: `${cellRect.left + cellRect.width - 1}px`,
-        zIndex: '100',
-        height: `${tableRect.height + COL_TOOL_HEIGHT + 4}px`,
-        width: '1px',
-        backgroundColor: PRIMARY_COLOR
-      });
-      document.body.appendChild($helpLine);
-      dragging = true;
-      x0 = e.clientX;
-      width0 = cellRect.width;
-      $holder.classList.add('dragging');
-    };
-    if ($holder !== null) {
-      $holder.addEventListener('mousedown', handleMousedown, false);
-    }
-  }
-  colToolCells() {
-    return Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'));
-  }
-}
-function computeCellsNumber(CellsInFirstRow) {
-  return CellsInFirstRow.reduce((sum, cell) => {
-    const cellColspan = cell.formats().colspan;
-    sum = sum + parseInt(cellColspan, 10);
-    return sum;
-  }, 0);
+  });
 }
 // CONCATENATED MODULE: ./src/formats/header.js
 
@@ -1236,12 +1110,12 @@ class header_Header extends Block {
   static formats(domNode) {
     const formats = {};
     formats.value = this.tagName.indexOf(domNode.tagName) + 1;
-    return CELL_ATTRIBUTES.concat(CELL_IDENTITY_KEYS).reduce((formats, attribute) => {
-      if (domNode.hasAttribute(`data-${attribute}`)) {
-        formats[attribute] = domNode.getAttribute(`data-${attribute}`) || undefined;
-      }
-      return formats;
-    }, formats);
+    for (let i = 0; i < CELL_LINE_KEYS.length; i += 1) {
+      const attribute = CELL_LINE_KEYS[i];
+      const value = domNode.getAttribute(`data-${attribute}`);
+      if (value !== null) formats[attribute] = value || undefined;
+    }
+    return formats;
   }
   format(name, value) {
     const {
@@ -1261,7 +1135,7 @@ class header_Header extends Block {
         });
       } else {
         if (row) {
-          this.replaceWith(TableCellLine.blotName, {
+          this.replaceWith(table_TableCellLine.blotName, {
             row,
             cell,
             rowspan,
@@ -1271,6 +1145,21 @@ class header_Header extends Block {
           super.format(name, value);
         }
       }
+    } else if (row && name === 'list') {
+      // A heading in a cell turned into a list becomes a cell line with that
+      // list; Quill's list item would split the table.
+      const list = normalizeCellList(value);
+      if (list) {
+        this.replaceWith(table_TableCellLine.blotName, {
+          row,
+          cell,
+          rowspan,
+          colspan,
+          list
+        });
+      }
+    } else if (row && BLOCKED_CELL_FORMATS.indexOf(name) > -1) {
+      return;
     } else {
       super.format(name, value);
     }
@@ -1311,6 +1200,14 @@ class header_Header extends Block {
 header_Header.blotName = 'header';
 header_Header.tagName = ['H1', 'H2', 'H3', 'H4', 'H5', 'H6'];
 /* harmony default export */ var header = (header_Header);
+// CONCATENATED MODULE: ./src/contants/index.js
+const ERROR_LIMIT = 5;
+const COL_TOOL_HEIGHT = 12;
+const COL_TOOL_CELL_HEIGHT = 12;
+const ROW_TOOL_WIDTH = 12;
+const CELL_MIN_WIDTH = 50;
+const PRIMARY_COLOR = '#35A7ED';
+
 // CONCATENATED MODULE: ./src/formats/table.js
 
 
@@ -1319,17 +1216,87 @@ header_Header.tagName = ['H1', 'H2', 'H3', 'H4', 'H5', 'H6'];
 const Break = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.import("blots/break");
 const table_Block = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.import("blots/block");
 const Container = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.import("blots/container");
+const {
+  Scope: table_Scope
+} = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.import("parchment");
 const COL_ATTRIBUTES = ["width"];
 const COL_DEFAULT = {
   width: 100
 };
+
+// Table options are set per editor by the module (see setTableOptions) and
+// kept on that editor's scroll blot, so editors on one page can differ.
+const TABLE_OPTIONS_KEY = "__qlbtTableOptions";
+const TABLE_OPTIONS_DEFAULT = {
+  defaultColumnWidth: COL_DEFAULT.width,
+  fullWidth: true
+};
+function normalizeColumnWidth(width) {
+  const value = parseFloat(width);
+  return isFinite(value) && value > 0 ? value : COL_DEFAULT.width;
+}
+function setTableOptions(scroll, options = {}) {
+  if (!scroll) return;
+  scroll[TABLE_OPTIONS_KEY] = {
+    defaultColumnWidth: normalizeColumnWidth(options.defaultColumnWidth != null ? options.defaultColumnWidth : TABLE_OPTIONS_DEFAULT.defaultColumnWidth),
+    fullWidth: options.fullWidth !== false
+  };
+}
+function getTableOptions(scroll) {
+  return scroll && scroll[TABLE_OPTIONS_KEY] || TABLE_OPTIONS_DEFAULT;
+}
+
+// The module instance of an editor, kept on its scroll blot like the options.
+const TABLE_MODULE_KEY = "__qlbtTableModule";
+function setTableModule(scroll, module) {
+  if (scroll) scroll[TABLE_MODULE_KEY] = module;
+}
+function getTableModule(scroll) {
+  return scroll && scroll[TABLE_MODULE_KEY] || null;
+}
 const CELL_IDENTITY_KEYS = ["row", "cell"];
 const CELL_ATTRIBUTES = ["rowspan", "colspan"];
+// Built once: formats()/format() run per cell line on every delta.
+const CELL_LINE_KEYS = CELL_ATTRIBUTES.concat(CELL_IDENTITY_KEYS);
+const CELL_LINE_FORMAT_KEYS = CELL_LINE_KEYS.concat(['cell-bg', 'list']);
 const CELL_DEFAULT = {
   rowspan: 1,
   colspan: 1
 };
-class TableCellLine extends table_Block {
+// block formats a table cell line can't turn into (see TableCellLine.format)
+const BLOCKED_CELL_FORMATS = ["blockquote", "code-block"];
+
+// List types a table cell line can show. A cell line can't become Quill's
+// list item (that blot needs its own <ol> container, which splits the table),
+// so the cell line keeps the list type itself, in data-list, and the package
+// CSS draws the bullet or number. Checklists become bullets.
+const CELL_LIST_TYPES = {
+  bullet: 'bullet',
+  ordered: 'ordered',
+  checked: 'bullet',
+  unchecked: 'bullet'
+};
+function normalizeCellList(value) {
+  return typeof value === 'string' && CELL_LIST_TYPES[value] || undefined;
+}
+
+// The list type of a line in a delta: a cell line carries it in its
+// 'table-cell-line' value, a line pasted from elsewhere as a 'list' attribute.
+function cellListOf(attributes) {
+  if (!attributes) return undefined;
+  const cellLine = attributes['table-cell-line'];
+  return normalizeCellList(attributes.list) || normalizeCellList(cellLine && typeof cellLine === 'object' ? cellLine.list : undefined);
+}
+
+// The cell id as the cell line/header formats() report it (missing or empty
+// is undefined), and the row id as TableCell.formats() reports it.
+function cellIdOf(blot) {
+  return blot.domNode.getAttribute('data-cell') || undefined;
+}
+function rowIdOf(blot) {
+  return blot.domNode.getAttribute('data-row');
+}
+class table_TableCellLine extends table_Block {
   static create(value) {
     const node = super.create(value);
     CELL_IDENTITY_KEYS.forEach(key => {
@@ -1342,19 +1309,21 @@ class TableCellLine extends table_Block {
     if (value['cell-bg']) {
       node.setAttribute('data-cell-bg', value['cell-bg']);
     }
+    const list = normalizeCellList(value.list);
+    if (list) node.setAttribute('data-list', list);
     return node;
   }
   static formats(domNode) {
     const formats = {};
-    return CELL_ATTRIBUTES.concat(CELL_IDENTITY_KEYS).concat(['cell-bg']).reduce((formats, attribute) => {
-      if (domNode.hasAttribute(`data-${attribute}`)) {
-        formats[attribute] = domNode.getAttribute(`data-${attribute}`) || undefined;
-      }
-      return formats;
-    }, formats);
+    for (let i = 0; i < CELL_LINE_FORMAT_KEYS.length; i += 1) {
+      const attribute = CELL_LINE_FORMAT_KEYS[i];
+      const value = domNode.getAttribute(`data-${attribute}`);
+      if (value !== null) formats[attribute] = value || undefined;
+    }
+    return formats;
   }
   format(name, value) {
-    if (CELL_ATTRIBUTES.concat(CELL_IDENTITY_KEYS).indexOf(name) > -1) {
+    if (CELL_LINE_KEYS.indexOf(name) > -1) {
       if (value) {
         this.domNode.setAttribute(`data-${name}`, value);
       } else {
@@ -1366,14 +1335,30 @@ class TableCellLine extends table_Block {
       } else {
         this.domNode.removeAttribute('data-cell-bg');
       }
+    } else if (name === 'list') {
+      // Quill's list item would replace the cell line and split the table in
+      // two (#13), so the cell line shows the list itself.
+      const list = normalizeCellList(value);
+      if (list) {
+        this.domNode.setAttribute('data-list', list);
+      } else {
+        this.domNode.removeAttribute('data-list');
+      }
+    } else if (BLOCKED_CELL_FORMATS.indexOf(name) > -1) {
+      // Blockquotes and code blocks are not allowed inside a table cell.
+      // Applying one replaced the cell line with a block that the cell
+      // can't hold, which split the table in two (#13). Ignore them here.
+      return;
     } else if (name === 'header') {
-      if (!value) return;
+      // Only this package's Header blot keeps the cell identity; Quill's
+      // built-in header would split the table the same way as a list.
+      if (!value || this.scroll.query('header') !== header) return;
       const {
         row,
         cell,
         rowspan,
         colspan
-      } = TableCellLine.formats(this.domNode);
+      } = table_TableCellLine.formats(this.domNode);
       super.format(name, {
         value,
         row,
@@ -1406,17 +1391,16 @@ class TableCellLine extends table_Block {
     return this.parent;
   }
 }
-TableCellLine.blotName = "table-cell-line";
-TableCellLine.className = "qlbt-cell-line";
-TableCellLine.tagName = "P";
+table_TableCellLine.blotName = "table-cell-line";
+table_TableCellLine.className = "qlbt-cell-line";
+table_TableCellLine.tagName = "P";
 class TableCell extends Container {
   checkMerge() {
     if (super.checkMerge() && this.next.children.head != null) {
-      const thisHead = this.children.head.formats()[this.children.head.statics.blotName];
-      const thisTail = this.children.tail.formats()[this.children.tail.statics.blotName];
-      const nextHead = this.next.children.head.formats()[this.next.children.head.statics.blotName];
-      const nextTail = this.next.children.tail.formats()[this.next.children.tail.statics.blotName];
-      return thisHead.cell === thisTail.cell && thisHead.cell === nextHead.cell && thisHead.cell === nextTail.cell;
+      // Read the ids straight from the DOM: building four formats objects
+      // per optimize pass adds up on large tables.
+      const cell = cellIdOf(this.children.head);
+      return cell === cellIdOf(this.children.tail) && cell === cellIdOf(this.next.children.head) && cell === cellIdOf(this.next.children.tail);
     }
     return false;
   }
@@ -1528,11 +1512,8 @@ TableCell.tagName = "TD";
 class TableRow extends Container {
   checkMerge() {
     if (super.checkMerge() && this.next.children.head != null) {
-      const thisHead = this.children.head.formats();
-      const thisTail = this.children.tail.formats();
-      const nextHead = this.next.children.head.formats();
-      const nextTail = this.next.children.tail.formats();
-      return thisHead.row === thisTail.row && thisHead.row === nextHead.row && thisHead.row === nextTail.row;
+      const row = rowIdOf(this.children.head);
+      return row === rowIdOf(this.children.tail) && row === rowIdOf(this.next.children.head) && row === rowIdOf(this.next.children.tail);
     }
     return false;
   }
@@ -1610,6 +1591,11 @@ class TableCol extends table_Block {
   format(name, value) {
     if (COL_ATTRIBUTES.indexOf(name) > -1) {
       this.domNode.setAttribute(`${name}`, value || COL_DEFAULT[name]);
+    } else if (name !== TableCol.blotName && this.scroll.query(name, table_Scope.BLOCK_BLOT)) {
+      // A selection over a whole table includes the column lines. Turning
+      // one into a list, heading or quote would drop the column from the
+      // table and leave the block in front of it (#13).
+      return;
     } else {
       super.format(name, value);
     }
@@ -1631,22 +1617,71 @@ class table_TableContainer extends Container {
     super(scroll, domNode);
     this.updateTableWidth();
   }
+
+  // Runs whenever the table blot is removed, whatever removed it, so the
+  // module can drop table tools that still point at this table.
+  detach() {
+    const tableModule = getTableModule(this.scroll);
+    if (tableModule) tableModule.handleTableDetach(this.domNode);
+    super.detach();
+  }
   updateTableWidth() {
-    setTimeout(() => {
+    // fullWidth: false keeps the column widths in pixels, and the table is as
+    // wide as its columns instead of the editor.
+    if (!getTableOptions(this.scroll).fullWidth) return this.updateFixedTableWidth();
+    // coalesce: many calls in the same tick (constructor, column ops, resize)
+    // only need one measurement pass
+    if (this._updateTableWidthTimer) return;
+    this._updateTableWidthTimer = setTimeout(() => {
+      this._updateTableWidthTimer = null;
+      // the blot may have been removed (undo, optimize, setContents) before the timer fired
+      if (!this.domNode.isConnected) return;
       const colGroup = this.colGroup();
-      if (!colGroup) return;
+      if (!(colGroup instanceof TableColGroup)) return;
       const tableWidth = this.domNode.clientWidth;
+      if (!tableWidth) return;
 
       // 需要进行 100% 宽度格式化的场景
       //    1. 全部列宽度都是非 % 结尾
       //    2. 不全是 % 结尾
-      colGroup.children.reduce((_, col) => {
-        const colWidthRate = (col.domNode.clientWidth / tableWidth * 100).toFixed(2);
-        col.formats(colWidthRate + "%");
-        return null;
+      // Read every column width first, then write them all, so the table is
+      // laid out once instead of once per column.
+      const cols = [];
+      const widths = [];
+      colGroup.children.forEach(col => {
+        cols.push(col);
+        widths.push(col.domNode.clientWidth);
       });
-      // this.domNode.style.width = `100%`
+      cols.forEach((col, index) => {
+        const colWidthRate = (widths[index] / tableWidth * 100).toFixed(2);
+        col.formats(colWidthRate + "%");
+      });
     }, 0);
+  }
+
+  // Quill's own CSS gives every table `width: 100%`, so a table with pixel
+  // columns needs an explicit width. Left to the stylesheet if any column
+  // is in % (pasted or saved in full-width mode).
+  updateFixedTableWidth() {
+    setTimeout(() => this.applyFixedTableWidth(), 0);
+  }
+
+  // Synchronous version, for callers (the column resize handles) that
+  // measure the table right after changing a column.
+  applyFixedTableWidth() {
+    const colGroup = this.colGroup();
+    if (!(colGroup instanceof TableColGroup) || !this.domNode.isConnected) return;
+    let tableWidth = 0;
+    let allPixels = colGroup.children.length > 0;
+    colGroup.children.forEach(col => {
+      const width = col.domNode.getAttribute('width') || '';
+      if (/%$/.test(width) || !(parseFloat(width) > 0)) {
+        allPixels = false;
+      } else {
+        tableWidth += parseFloat(width);
+      }
+    });
+    this.domNode.style.width = allPixels ? `${tableWidth}px` : '';
   }
   cells(column) {
     return this.rows().map(row => row.children.at(column));
@@ -1660,8 +1695,9 @@ class table_TableContainer extends Container {
     const tableCells = this.descendants(TableCell);
     const removedCells = [];
     const modifiedCells = [];
+    const cellRects = measureRelativeRects(tableCells, editorWrapper);
     tableCells.forEach(cell => {
-      const cellRect = getRelativeRect(cell.domNode.getBoundingClientRect(), editorWrapper);
+      const cellRect = cellRects.get(cell);
       if (cellRect.x + ERROR_LIMIT > compareRect.x && cellRect.x1 - ERROR_LIMIT < compareRect.x1) {
         removedCells.push(cell);
       } else if (cellRect.x < compareRect.x + ERROR_LIMIT && cellRect.x1 > compareRect.x1 - ERROR_LIMIT) {
@@ -1696,14 +1732,19 @@ class table_TableContainer extends Container {
     const modifiedCells = []; // cells to be modified
     const fallCells = []; // cells to fall into next row
 
+    // Measure every row and cell once, before any DOM mutation. All later
+    // decisions use these snapshots, so the loops below never force a reflow.
+    const rowRects = measureRelativeRects(tableRows, editorWrapper);
+    const cellRects = measureRelativeRects(tableCells, editorWrapper);
+
     // compute rows to remove
     // bugfix: #21 There will be a empty tr left if delete the last row of a table
     const removedRows = tableRows.filter(row => {
-      const rowRect = getRelativeRect(row.domNode.getBoundingClientRect(), editorWrapper);
+      const rowRect = rowRects.get(row);
       return rowRect.y > compareRect.y - ERROR_LIMIT && rowRect.y1 < compareRect.y1 + ERROR_LIMIT;
     });
     tableCells.forEach(cell => {
-      const cellRect = getRelativeRect(cell.domNode.getBoundingClientRect(), editorWrapper);
+      const cellRect = cellRects.get(cell);
       if (cellRect.y > compareRect.y - ERROR_LIMIT && cellRect.y1 < compareRect.y1 + ERROR_LIMIT) {
         removedCells.push(cell);
       } else if (cellRect.y < compareRect.y + ERROR_LIMIT && cellRect.y1 > compareRect.y1 - ERROR_LIMIT) {
@@ -1719,26 +1760,33 @@ class table_TableContainer extends Container {
     }
 
     // compute length of removed rows
-    const removedRowsLength = this.rows().reduce((sum, row) => {
-      let rowRect = getRelativeRect(row.domNode.getBoundingClientRect(), editorWrapper);
-      if (rowRect.y > compareRect.y - ERROR_LIMIT && rowRect.y1 < compareRect.y1 + ERROR_LIMIT) {
-        sum += 1;
-      }
-      return sum;
-    }, 0);
+    const removedRowsLength = removedRows.length;
 
-    // it must excute before the table layout changed with other operation
-    fallCells.forEach(cell => {
-      const cellRect = getRelativeRect(cell.domNode.getBoundingClientRect(), editorWrapper);
+    // Resolve every fall cell's target position from the pre-mutation
+    // snapshot first, then move them all. Comparing a fall cell's right edge
+    // with the next row's left edges in one consistent layout is also more
+    // reliable than re-measuring after earlier fall cells were moved.
+    const fallMoves = fallCells.map(cell => {
+      const cellRect = cellRects.get(cell);
       const nextRow = cell.parent.next;
-      const cellsInNextRow = nextRow.children;
-      const refCell = cellsInNextRow.reduce((ref, compareCell) => {
-        const compareRect = getRelativeRect(compareCell.domNode.getBoundingClientRect(), editorWrapper);
-        if (Math.abs(cellRect.x1 - compareRect.x) < ERROR_LIMIT) {
+      const refCell = nextRow.children.reduce((ref, compareCell) => {
+        const compareCellRect = cellRects.get(compareCell);
+        if (compareCellRect && Math.abs(cellRect.x1 - compareCellRect.x) < ERROR_LIMIT) {
           ref = compareCell;
         }
         return ref;
       }, null);
+      return {
+        cell,
+        nextRow,
+        refCell
+      };
+    });
+    fallMoves.forEach(({
+      cell,
+      nextRow,
+      refCell
+    }) => {
       nextRow.insertBefore(cell, refCell);
       cell.format('row', nextRow.formats().row);
     });
@@ -1766,7 +1814,7 @@ class table_TableContainer extends Container {
     const tableCell = this.scroll.create(TableCell.blotName, Object.assign({}, CELL_DEFAULT, {
       row: rId
     }));
-    const cellLine = this.scroll.create(TableCellLine.blotName, {
+    const cellLine = this.scroll.create(table_TableCellLine.blotName, {
       row: rId,
       cell: id
     });
@@ -1786,8 +1834,9 @@ class table_TableContainer extends Container {
     let affectedCells = [];
     if (body == null || body.children.head == null) return;
     const tableCells = this.descendants(TableCell);
+    const cellRects = measureRelativeRects(tableCells, editorWrapper);
     tableCells.forEach(cell => {
-      const cellRect = getRelativeRect(cell.domNode.getBoundingClientRect(), editorWrapper);
+      const cellRect = cellRects.get(cell);
       if (isRight) {
         if (Math.abs(cellRect.x1 - compareRect.x1) < ERROR_LIMIT) {
           // the right of selected boundary equal to the right of table cell,
@@ -1820,7 +1869,7 @@ class table_TableContainer extends Container {
         row: rId,
         rowspan: cellFormats.rowspan
       }));
-      const cellLine = this.scroll.create(TableCellLine.blotName, {
+      const cellLine = this.scroll.create(table_TableCellLine.blotName, {
         row: rId,
         cell: id,
         rowspan: cellFormats.rowspan
@@ -1835,7 +1884,9 @@ class table_TableContainer extends Container {
     });
 
     // insert new tableCol
-    const tableCol = this.scroll.create(TableCol.blotName, true);
+    const tableCol = this.scroll.create(TableCol.blotName, {
+      width: getTableOptions(this.scroll).defaultColumnWidth
+    });
     let colRef = isRight ? tableCols[colIndex].next : tableCols[colIndex];
     if (colRef) {
       tableColGroup.insertBefore(tableCol, colRef);
@@ -1847,11 +1898,10 @@ class table_TableContainer extends Container {
       cell.format('colspan', parseInt(cellColspan, 10) + 1);
       affectedCells.push(cell);
     });
-    affectedCells.sort((cellA, cellB) => {
-      let y1 = cellA.domNode.getBoundingClientRect().y;
-      let y2 = cellB.domNode.getBoundingClientRect().y;
-      return y1 - y2;
-    });
+
+    // read each cell's y once after all mutations, then sort by the cached key
+    // (instead of two getBoundingClientRect calls per comparison)
+    sortByMeasuredKey(affectedCells, cell => cell.domNode.getBoundingClientRect().y);
     this.updateTableWidth();
     return affectedCells;
   }
@@ -1866,8 +1916,12 @@ class table_TableContainer extends Container {
     let addBelowCells = [];
     let modifiedCells = [];
     let affectedCells = [];
+    const tableRows = this.rows();
+    // snapshot rows and cells before any mutation
+    const rowRects = measureRelativeRects(tableRows, editorWrapper);
+    const cellRects = measureRelativeRects(tableCells, editorWrapper);
     tableCells.forEach(cell => {
-      const cellRect = getRelativeRect(cell.domNode.getBoundingClientRect(), editorWrapper);
+      const cellRect = cellRects.get(cell);
       if (isDown) {
         if (Math.abs(cellRect.y1 - compareRect.y1) < ERROR_LIMIT) {
           addBelowCells.push(cell);
@@ -1885,12 +1939,7 @@ class table_TableContainer extends Container {
 
     // ordered table cells with rect.x, fix error for inserting
     // new table cell in complicated table with wrong order.
-    const sortFunc = (cellA, cellB) => {
-      let x1 = cellA.domNode.getBoundingClientRect().x;
-      let x2 = cellB.domNode.getBoundingClientRect().x;
-      return x1 - x2;
-    };
-    addBelowCells.sort(sortFunc);
+    addBelowCells.sort((cellA, cellB) => cellRects.get(cellA).x - cellRects.get(cellB).x);
     addBelowCells.forEach(cell => {
       const cId = table_cellId();
       const cellFormats = cell.formats();
@@ -1898,7 +1947,7 @@ class table_TableContainer extends Container {
         row: rId,
         colspan: cellFormats.colspan
       }));
-      const cellLine = this.scroll.create(TableCellLine.blotName, {
+      const cellLine = this.scroll.create(table_TableCellLine.blotName, {
         row: rId,
         cell: cId,
         colspan: cellFormats.colspan
@@ -1914,8 +1963,11 @@ class table_TableContainer extends Container {
       cell.format("rowspan", cellRowspan + 1);
       affectedCells.push(cell);
     });
-    const refRow = this.rows().find(row => {
-      let rowRect = getRelativeRect(row.domNode.getBoundingClientRect(), editorWrapper);
+
+    // compareRect describes the pre-mutation layout, so match it against the
+    // pre-mutation row snapshot (newRow is not attached yet)
+    const refRow = tableRows.find(row => {
+      const rowRect = rowRects.get(row);
       if (isDown) {
         return Math.abs(rowRect.y - compareRect.y - compareRect.height) < ERROR_LIMIT;
       } else {
@@ -1924,8 +1976,8 @@ class table_TableContainer extends Container {
     });
     body.insertBefore(newRow, refRow);
 
-    // reordering affectedCells
-    affectedCells.sort(sortFunc);
+    // reordering affectedCells: measure each x once after the row is inserted
+    sortByMeasuredKey(affectedCells, cell => cell.domNode.getBoundingClientRect().x);
     return affectedCells;
   }
   mergeCells(compareRect, mergingCells, rowspan, colspan, editorWrapper) {
@@ -1954,6 +2006,14 @@ class table_TableContainer extends Container {
     let cellFormats = {};
     let cellRowspan = 1;
     let cellColspan = 1;
+
+    // Snapshot every cell rect before any mutation. For each merged cell we look
+    // in the following rows for the first cell starting at the merged cell's
+    // right edge. Taking both edges from the same pre-mutation layout finds the
+    // same reference cell as re-measuring after every insertCell did, without a
+    // forced reflow per row and per cell.
+    const allCells = this.descendants(TableCell);
+    const cellRects = measureRelativeRects(allCells, editorWrapper);
     unmergingCells.forEach(tableCell => {
       cellFormats = tableCell.formats();
       cellRowspan = cellFormats.rowspan;
@@ -1969,11 +2029,12 @@ class table_TableContainer extends Container {
       if (cellRowspan > 1) {
         let i = cellRowspan;
         let nextRow = tableCell.row().next;
+        // the merged cell's right edge, taken before it was split into columns
+        const compareRect = cellRects.get(tableCell);
         while (i > 1) {
           let refInNextRow = nextRow.children.reduce((result, cell) => {
-            let compareRect = getRelativeRect(tableCell.domNode.getBoundingClientRect(), editorWrapper);
-            let cellRect = getRelativeRect(cell.domNode.getBoundingClientRect(), editorWrapper);
-            if (Math.abs(compareRect.x1 - cellRect.x) < ERROR_LIMIT) {
+            const cellRect = cellRects.get(cell);
+            if (cellRect && Math.abs(compareRect.x1 - cellRect.x) < ERROR_LIMIT) {
               result = cell;
             }
             return result;
@@ -1997,40 +2058,39 @@ class table_TableContainer extends Container {
 table_TableContainer.blotName = "table-container";
 table_TableContainer.className = "quill-better-table";
 table_TableContainer.tagName = "TABLE";
-class table_TableViewWrapper extends Container {
-  constructor(scroll, domNode) {
-    super(scroll, domNode);
-    const quill = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(scroll.domNode.parentNode);
-    domNode.addEventListener('scroll', e => {
-      const tableModule = quill.getModule('better-table-plus');
-      if (tableModule.columnTool) {
-        tableModule.columnTool.domNode.scrollLeft = e.target.scrollLeft;
-      }
-      if (tableModule.tableSelection && tableModule.tableSelection.selectedTds.length > 0) {
-        tableModule.tableSelection.repositionHelpLines();
-      }
-    }, false);
-  }
+class TableViewWrapper extends Container {
+  // The wrapper's horizontal scroll is handled by the module, on the wrapper
+  // of the table whose tools are shown only (see showTableTools).
   table() {
     return this.children.head;
   }
 }
-table_TableViewWrapper.blotName = "table-view";
-table_TableViewWrapper.className = "quill-better-table-wrapper";
-table_TableViewWrapper.tagName = "DIV";
-table_TableViewWrapper.allowedChildren = [table_TableContainer];
-table_TableContainer.requiredContainer = table_TableViewWrapper;
+TableViewWrapper.blotName = "table-view";
+TableViewWrapper.className = "quill-better-table-wrapper";
+TableViewWrapper.tagName = "DIV";
+TableViewWrapper.allowedChildren = [table_TableContainer];
+table_TableContainer.requiredContainer = TableViewWrapper;
 table_TableContainer.allowedChildren = [TableBody, TableColGroup];
 TableBody.requiredContainer = table_TableContainer;
 TableBody.allowedChildren = [TableRow];
 TableRow.requiredContainer = TableBody;
 TableRow.allowedChildren = [TableCell];
 TableCell.requiredContainer = TableRow;
-TableCell.allowedChildren = [TableCellLine, header];
-TableCellLine.requiredContainer = TableCell;
+TableCell.allowedChildren = [table_TableCellLine, header];
+table_TableCellLine.requiredContainer = TableCell;
 TableColGroup.allowedChildren = [TableCol];
 TableColGroup.requiredContainer = table_TableContainer;
 TableCol.requiredContainer = TableColGroup;
+
+/**
+ * Sort items in place by a key that is read once per item (e.g. a layout
+ * measurement), instead of re-reading it inside the comparator.
+ */
+function sortByMeasuredKey(items, getKey) {
+  const keys = new Map(items.map(item => [item, getKey(item)]));
+  items.sort((a, b) => keys.get(a) - keys.get(b));
+  return items;
+}
 function table_rowId() {
   const id = Math.random().toString(36).slice(2, 6);
   return `row-${id}`;
@@ -2040,7 +2100,276 @@ function table_cellId() {
   return `cell-${id}`;
 }
 
+// CONCATENATED MODULE: ./src/modules/table-column-tool.js
+
+
+
+
+
+class table_column_tool_TableColumnTool {
+  constructor(table, quill, options) {
+    if (!table) return null;
+    this.table = table;
+    this.quill = quill;
+    this.options = options;
+    this.domNode = null;
+    this.initColTool();
+  }
+  initColTool() {
+    const parent = this.quill.root.parentNode;
+    this.domNode = document.createElement('div');
+    this.domNode.classList.add('qlbt-col-tool');
+    // the tool cells are sized in % of the tool width, so set it first
+    this.updatePosition();
+    this.updateToolCells();
+    parent.appendChild(this.domNode);
+    clipToScrollArea([this.domNode], this.quill.root);
+  }
+
+  // Place the tool just above the table. Called again when the editor
+  // scrolls, so the tool follows the table (#10).
+  updatePosition() {
+    const parent = this.quill.root.parentNode;
+    const containerRect = parent.getBoundingClientRect();
+    const tableViewRect = this.table.parentNode.getBoundingClientRect();
+    css(this.domNode, {
+      width: `${tableViewRect.width}px`,
+      height: `${COL_TOOL_HEIGHT}px`,
+      left: `${tableViewRect.left - containerRect.left + parent.scrollLeft}px`,
+      top: `${tableViewRect.top - containerRect.top + parent.scrollTop - COL_TOOL_HEIGHT - 5}px`
+    });
+    clipToScrollArea([this.domNode], this.quill.root);
+  }
+
+  // Every tool cell gets a resize handle. Whether the last one is shown
+  // depends on the table mode, see updateLastHolder().
+  createToolCell() {
+    const toolCell = document.createElement('div');
+    toolCell.classList.add('qlbt-col-tool-cell');
+    const resizeHolder = document.createElement('div');
+    resizeHolder.classList.add('qlbt-col-tool-cell-holder');
+    css(toolCell, {
+      'height': `${COL_TOOL_CELL_HEIGHT}px`
+    });
+    toolCell.appendChild(resizeHolder);
+    return toolCell;
+  }
+  updateToolCells() {
+    const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
+    const CellsInFirstRow = tableContainer.children.tail.children.head.children;
+    const tableCols = tableContainer.colGroup().children;
+    const cellsNumber = computeCellsNumber(CellsInFirstRow);
+    let existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'));
+    const totalCount = Math.max(cellsNumber, existCells.length);
+
+    // Pass 1 (reads only): measure the table and every column once, walking
+    // the colgroup linked list a single time instead of calling at(index) per
+    // column.
+    // Tool cell widths are % of the tool, which spans the table's wrapper.
+    // A table narrower or wider than its wrapper (fullWidth: false) still
+    // gets tool cells that line up with its columns.
+    const tableWidth = parseFloat(this.domNode.style.width) || tableContainer.children.tail.domNode.clientWidth;
+    const colWidths = [];
+    tableCols.forEach(col => {
+      if (colWidths.length < totalCount) {
+        colWidths.push(col.domNode.clientWidth);
+      }
+    });
+    const widthRate = index => {
+      const colWidth = colWidths[index];
+      return `${(colWidth / tableWidth * 100).toFixed(2)}%`;
+    };
+
+    // Pass 2 (writes only): create, update or remove tool cells.
+    for (let index = 0; index < totalCount; index++) {
+      if (!existCells[index]) {
+        const toolCell = this.createToolCell();
+        // set tool cell min-width
+        css(toolCell, {
+          'min-width': widthRate(index)
+        });
+        this.domNode.appendChild(toolCell);
+        this.addColCellHolderHandler(toolCell);
+      } else if (index >= cellsNumber) {
+        existCells[index].remove();
+      } else {
+        // set tool cell min-width
+        css(existCells[index], {
+          'min-width': widthRate(index)
+        });
+      }
+    }
+    this.updateLastHolder();
+  }
+
+  // The handle on the right edge of the last column changes the table width
+  // (#17, #3). That only means something with fullWidth: false: a full-width
+  // table always spans the editor, so a wider last column would be scaled
+  // straight back. There the handle is hidden and the boundaries between
+  // columns are the only handles.
+  updateLastHolder() {
+    const {
+      fullWidth
+    } = getTableOptions(this.quill.scroll);
+    const cells = this.colToolCells();
+    cells.forEach((cell, index) => {
+      const isLast = index === cells.length - 1;
+      const holder = cell.querySelector('.qlbt-col-tool-cell-holder');
+      if (holder) holder.style.display = isLast && fullWidth ? 'none' : '';
+    });
+  }
+  destroy() {
+    this.domNode.remove();
+    return null;
+  }
+  addColCellHolderHandler(cell) {
+    const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
+    const $holder = cell.querySelector(".qlbt-col-tool-cell-holder");
+    let dragging = false;
+    let x0 = 0;
+    let x = 0;
+    let delta = 0;
+    let width0 = 0;
+    let nextWidth0 = null;
+    // helpLine relation varrible
+    let tableRect = {};
+    let cellRect = {};
+    let $helpLine = null;
+    const handleDrag = e => {
+      e.preventDefault();
+      if (dragging) {
+        x = e.clientX;
+        if (width0 + x - x0 >= CELL_MIN_WIDTH) {
+          delta = Math.round(x - x0);
+        } else {
+          delta = CELL_MIN_WIDTH - width0;
+        }
+        // keep the neighbouring column at least CELL_MIN_WIDTH wide
+        if (nextWidth0 !== null && nextWidth0 - delta < CELL_MIN_WIDTH) {
+          delta = nextWidth0 - CELL_MIN_WIDTH;
+        }
+        css($helpLine, {
+          'left': `${cellRect.left + cellRect.width - 1 + delta}px`
+        });
+      }
+    };
+    const handleMouseup = e => {
+      e.preventDefault();
+      // Always detach the drag listeners and the help line first, so an error
+      // below can't leave the line stuck to the cursor.
+      document.removeEventListener('mousemove', handleDrag, false);
+      document.removeEventListener('mouseup', handleMouseup, false);
+      if ($helpLine) $helpLine.remove();
+      $helpLine = null;
+      tableRect = {};
+      cellRect = {};
+      if (dragging) {
+        const existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'));
+        const colIndex = existCells.indexOf(cell);
+        const colBlot = tableContainer.colGroup().children.at(colIndex);
+        const nextColBlot = colBlot ? colBlot.next : null;
+
+        // The last column has no right-hand neighbour: only resize the
+        // column itself instead of reading `colBlot.next` and throwing.
+        const nextCell = nextColBlot ? nextColBlot.domNode : null;
+        const nextCellWidth = nextCell ? nextCell.clientWidth : 0;
+
+        // fullWidth: false sizes the table from its pixel column widths. A
+        // table that still has % columns (pasted, or saved in full-width
+        // mode) would ignore the new width, so pin every column to the
+        // pixels it has now first.
+        if (!getTableOptions(this.quill.scroll).fullWidth) {
+          this.pinColumnsToPixels(tableContainer);
+        }
+        if (colBlot) {
+          colBlot.format('width', width0 + delta);
+          css(cell, {
+            'min-width': `${width0 + delta}px`
+          });
+        }
+        if (nextColBlot) {
+          nextColBlot.format('width', nextCellWidth - delta);
+          css(nextCell, {
+            'min-width': `${nextCellWidth - delta}px`
+          });
+        }
+      }
+      x0 = 0;
+      x = 0;
+      delta = 0;
+      width0 = 0;
+      nextWidth0 = null;
+      dragging = false;
+      $holder.classList.remove('dragging');
+      tableContainer.updateTableWidth();
+      // In fullWidth: false the table width follows its columns. Apply it now
+      // rather than on the next tick, so updateToolCells() below measures the
+      // new width and the tool cells line up with the columns.
+      if (!getTableOptions(this.quill.scroll).fullWidth) {
+        tableContainer.applyFixedTableWidth();
+      }
+      const tableSelection = this.quill.getModule('better-table-plus').tableSelection;
+      tableSelection && tableSelection.clearSelection();
+      this.updateToolCells();
+    };
+    const handleMousedown = e => {
+      // Without this the browser can start a native drag of the selected
+      // text instead, and the mouseup that ends the resize never arrives.
+      e.preventDefault();
+      document.addEventListener('mousemove', handleDrag, false);
+      document.addEventListener('mouseup', handleMouseup, false);
+      tableRect = this.table.getBoundingClientRect();
+      cellRect = cell.getBoundingClientRect();
+      $helpLine = document.createElement('div');
+      css($helpLine, {
+        position: 'fixed',
+        top: `${cellRect.top}px`,
+        left: `${cellRect.left + cellRect.width - 1}px`,
+        zIndex: '100',
+        height: `${tableRect.height + COL_TOOL_HEIGHT + 4}px`,
+        width: '1px',
+        backgroundColor: PRIMARY_COLOR
+      });
+      document.body.appendChild($helpLine);
+      dragging = true;
+      x0 = e.clientX;
+      // whole pixels, so stored widths stay readable (no 220.984375)
+      width0 = Math.round(cellRect.width);
+      const existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'));
+      const colBlot = tableContainer.colGroup().children.at(existCells.indexOf(cell));
+      nextWidth0 = colBlot && colBlot.next ? colBlot.next.domNode.clientWidth : null;
+      $holder.classList.add('dragging');
+    };
+    if ($holder !== null) {
+      $holder.addEventListener('mousedown', handleMousedown, false);
+    }
+  }
+  pinColumnsToPixels(tableContainer) {
+    const cols = [];
+    const widths = [];
+    let allPixels = true;
+    tableContainer.colGroup().children.forEach(col => {
+      const width = col.domNode.getAttribute('width') || '';
+      if (/%$/.test(width) || !(parseFloat(width) > 0)) allPixels = false;
+      cols.push(col);
+      widths.push(col.domNode.clientWidth);
+    });
+    if (allPixels) return;
+    cols.forEach((col, index) => col.format('width', widths[index]));
+  }
+  colToolCells() {
+    return Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'));
+  }
+}
+function computeCellsNumber(CellsInFirstRow) {
+  return CellsInFirstRow.reduce((sum, cell) => {
+    const cellColspan = cell.formats().colspan;
+    sum = sum + parseInt(cellColspan, 10);
+    return sum;
+  }, 0);
+}
 // CONCATENATED MODULE: ./src/modules/table-selection.js
+
 
 
 
@@ -2078,46 +2407,130 @@ class table_selection_TableSelection {
   }
   mouseDownHandler(e) {
     if (e.button !== 0 || !e.target.closest(".quill-better-table")) return;
-    this.quill.root.addEventListener('mousemove', mouseMoveHandler, false);
-    this.quill.root.addEventListener('mouseup', mouseUpHandler, false);
-    const self = this;
     const startTd = e.target.closest('td[data-row]');
-    const startTdRect = getRelativeRect(startTd.getBoundingClientRect(), this.quill.root.parentNode);
-    this.dragging = true;
-    this.boundary = computeBoundaryFromRects(startTdRect, startTdRect);
-    this.correctBoundary();
-    this.selectedTds = this.computeSelectedTds();
-    this.repositionHelpLines();
-    function mouseMoveHandler(e) {
-      if (e.button !== 0 || !e.target.closest(".quill-better-table")) return;
-      const endTd = e.target.closest('td[data-row]');
-      const endTdRect = getRelativeRect(endTd.getBoundingClientRect(), self.quill.root.parentNode);
-      self.boundary = computeBoundaryFromRects(startTdRect, endTdRect);
-      self.correctBoundary();
-      self.selectedTds = self.computeSelectedTds();
-      self.repositionHelpLines();
+    if (!startTd || !this.table.contains(startTd)) return;
 
-      // avoid select text in multiple table-cell
-      if (startTd !== endTd) {
-        self.quill.blur();
-      }
-    }
-    function mouseUpHandler(e) {
-      self.quill.root.removeEventListener('mousemove', mouseMoveHandler, false);
-      self.quill.root.removeEventListener('mouseup', mouseUpHandler, false);
-      self.dragging = false;
+    // a previous drag may not have seen its mouseup (e.g. released outside
+    // the window); make sure its listeners are gone before starting again
+    this.stopDragging();
+
+    // measure every cell once per drag instead of on every mousemove
+    this.dragCellRects = this.measureCells();
+    const startTdRect = this.findCellRect(startTd);
+    this.dragging = true;
+    this.dragStartTd = startTd;
+    this.dragStartRect = startTdRect;
+    this.dragLastEndTd = startTd;
+    this.dragPendingEndTd = null;
+    this.dragFrame = null;
+    this.boundary = computeBoundaryFromRects(startTdRect, startTdRect);
+    this.correctBoundary(this.dragCellRects);
+    this.selectedTds = this.computeSelectedTds(this.dragCellRects);
+    this.repositionHelpLines();
+    this.dragMoveHandler = this.dragMove.bind(this);
+    this.dragEndHandler = this.dragEnd.bind(this);
+    this.dragScrollHandler = this.dragScroll.bind(this);
+    // listen on document so a mouseup outside the editor still ends the drag
+    document.addEventListener('mousemove', this.dragMoveHandler, false);
+    document.addEventListener('mouseup', this.dragEndHandler, false);
+    // cached rects go stale if anything scrolls while dragging
+    document.addEventListener('scroll', this.dragScrollHandler, true);
+  }
+  dragMove(e) {
+    if (!this.dragging) return;
+    const endTd = e.target && e.target.closest && e.target.closest('td[data-row]');
+    // ignore borders, colgroup, other tables and anything outside the table
+    if (!endTd || !this.table.contains(endTd)) return;
+    // nothing to do while the pointer stays inside the same cell
+    if (endTd === this.dragLastEndTd && this.dragPendingEndTd === null) return;
+    this.dragPendingEndTd = endTd;
+    if (this.dragFrame === null) {
+      this.dragFrame = requestAnimationFrame(() => {
+        this.dragFrame = null;
+        this.flushDragUpdate();
+      });
     }
   }
-  correctBoundary() {
+  flushDragUpdate() {
+    const endTd = this.dragPendingEndTd;
+    this.dragPendingEndTd = null;
+    if (!endTd || endTd === this.dragLastEndTd) return;
+    this.dragLastEndTd = endTd;
+    if (!this.dragCellRects) {
+      this.dragCellRects = this.measureCells();
+      this.dragStartRect = this.findCellRect(this.dragStartTd);
+    }
+    const endTdRect = this.findCellRect(endTd);
+    this.boundary = computeBoundaryFromRects(this.dragStartRect, endTdRect);
+    this.correctBoundary(this.dragCellRects);
+    this.selectedTds = this.computeSelectedTds(this.dragCellRects);
+    this.repositionHelpLines();
+
+    // avoid select text in multiple table-cell
+    if (this.dragStartTd !== endTd) {
+      this.quill.blur();
+    }
+  }
+  dragEnd() {
+    if (this.dragFrame !== null) {
+      cancelAnimationFrame(this.dragFrame);
+      this.dragFrame = null;
+      // apply the last hovered cell so the final selection is not one frame behind
+      this.flushDragUpdate();
+    }
+    this.stopDragging();
+  }
+  dragScroll() {
+    // re-measure lazily on the next selection change
+    this.dragCellRects = null;
+  }
+  stopDragging() {
+    if (this.dragFrame != null) {
+      cancelAnimationFrame(this.dragFrame);
+    }
+    if (this.dragMoveHandler) {
+      document.removeEventListener('mousemove', this.dragMoveHandler, false);
+      document.removeEventListener('mouseup', this.dragEndHandler, false);
+      document.removeEventListener('scroll', this.dragScrollHandler, true);
+    }
+    this.dragMoveHandler = null;
+    this.dragEndHandler = null;
+    this.dragScrollHandler = null;
+    this.dragFrame = null;
+    this.dragPendingEndTd = null;
+    this.dragLastEndTd = null;
+    this.dragStartTd = null;
+    this.dragStartRect = null;
+    this.dragCellRects = null;
+    this.dragging = false;
+  }
+
+  // read the rect of every cell, relative to the editor container, reading
+  // the container rect only once
+  measureCells() {
+    const container = this.quill.root.parentNode;
+    const containerRect = container.getBoundingClientRect();
     const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
-    const tableCells = tableContainer.descendants(TableCell);
-    tableCells.forEach(tableCell => {
+    return tableContainer.descendants(TableCell).map(tableCell => ({
+      cell: tableCell,
+      rect: getRelativeRect(tableCell.domNode.getBoundingClientRect(), container, containerRect)
+    }));
+  }
+  findCellRect(td) {
+    const cached = this.dragCellRects && this.dragCellRects.find(item => item.cell.domNode === td);
+    if (cached) return cached.rect;
+    return getRelativeRect(td.getBoundingClientRect(), this.quill.root.parentNode);
+  }
+  correctBoundary(cellRects = this.measureCells()) {
+    cellRects.forEach(({
+      rect
+    }) => {
       let {
         x,
         y,
         width,
         height
-      } = getRelativeRect(tableCell.domNode.getBoundingClientRect(), this.quill.root.parentNode);
+      } = rect;
       let isCellIntersected = (x + table_selection_ERROR_LIMIT >= this.boundary.x && x + table_selection_ERROR_LIMIT <= this.boundary.x1 || x - table_selection_ERROR_LIMIT + width >= this.boundary.x && x - table_selection_ERROR_LIMIT + width <= this.boundary.x1) && (y + table_selection_ERROR_LIMIT >= this.boundary.y && y + table_selection_ERROR_LIMIT <= this.boundary.y1 || y - table_selection_ERROR_LIMIT + height >= this.boundary.y && y - table_selection_ERROR_LIMIT + height <= this.boundary.y1);
       if (isCellIntersected) {
         this.boundary = computeBoundaryFromRects(this.boundary, {
@@ -2129,19 +2542,20 @@ class table_selection_TableSelection {
       }
     });
   }
-  computeSelectedTds() {
-    const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
-    const tableCells = tableContainer.descendants(TableCell);
-    return tableCells.reduce((selectedCells, tableCell) => {
+  computeSelectedTds(cellRects = this.measureCells()) {
+    return cellRects.reduce((selectedCells, {
+      cell,
+      rect
+    }) => {
       let {
         x,
         y,
         width,
         height
-      } = getRelativeRect(tableCell.domNode.getBoundingClientRect(), this.quill.root.parentNode);
+      } = rect;
       let isCellIncluded = x + table_selection_ERROR_LIMIT >= this.boundary.x && x - table_selection_ERROR_LIMIT + width <= this.boundary.x1 && y + table_selection_ERROR_LIMIT >= this.boundary.y && y - table_selection_ERROR_LIMIT + height <= this.boundary.y1;
       if (isCellIncluded) {
-        selectedCells.push(tableCell);
+        selectedCells.push(cell);
       }
       return selectedCells;
     }, []);
@@ -2176,6 +2590,8 @@ class table_selection_TableSelection {
       width: `${this.boundary.width + 1}px`,
       height: '1px'
     });
+    clipToScrollArea(LINE_POSITIONS.map(direction => this[direction]), this.quill.root);
+    this.helpLinesShown = true;
   }
 
   // based on selectedTds compute positions of help lines
@@ -2187,6 +2603,7 @@ class table_selection_TableSelection {
     this.repositionHelpLines();
   }
   destroy() {
+    this.stopDragging();
     LINE_POSITIONS.forEach(direction => {
       this[direction].remove();
       this[direction] = null;
@@ -2197,11 +2614,16 @@ class table_selection_TableSelection {
   }
   setSelection(startRect, endRect) {
     this.boundary = computeBoundaryFromRects(getRelativeRect(startRect, this.quill.root.parentNode), getRelativeRect(endRect, this.quill.root.parentNode));
-    this.correctBoundary();
-    this.selectedTds = this.computeSelectedTds();
+    const cellRects = this.measureCells();
+    this.correctBoundary(cellRects);
+    this.selectedTds = this.computeSelectedTds(cellRects);
     this.repositionHelpLines();
   }
   clearSelection() {
+    // Runs on every text-change: nothing to hide or reset when no
+    // selection is shown, so skip the style writes on each keystroke.
+    if (!this.helpLinesShown && this.selectedTds.length === 0) return;
+    this.helpLinesShown = false;
     this.boundary = {};
     this.selectedTds = [];
     LINE_POSITIONS.forEach(direction => {
@@ -2266,19 +2688,21 @@ var icon_operation_9_default = /*#__PURE__*/__webpack_require__.n(icon_operation
 // CONCATENATED MODULE: ./src/utils/table-util.js
 
 function getColToolCellIndexByBoundary(cells, boundary, conditionFn, container) {
-  return cells.reduce((findIndex, cell) => {
-    let cellRect = getRelativeRect(cell.getBoundingClientRect(), container);
+  const containerRect = container.getBoundingClientRect();
+  return cells.reduce((findIndex, cell, index) => {
+    let cellRect = getRelativeRect(cell.getBoundingClientRect(), container, containerRect);
     if (conditionFn(cellRect, boundary)) {
-      findIndex = cells.indexOf(cell);
+      findIndex = index;
     }
     return findIndex;
   }, false);
 }
 function getColToolCellIndexesByBoundary(cells, boundary, conditionFn, container) {
-  return cells.reduce((findIndexes, cell) => {
-    let cellRect = getRelativeRect(cell.getBoundingClientRect(), container);
+  const containerRect = container.getBoundingClientRect();
+  return cells.reduce((findIndexes, cell, index) => {
+    let cellRect = getRelativeRect(cell.getBoundingClientRect(), container, containerRect);
     if (conditionFn(cellRect, boundary)) {
-      findIndexes.push(cells.indexOf(cell));
+      findIndexes.push(index);
     }
     return findIndexes;
   }, []);
@@ -2361,37 +2785,14 @@ const MENU_ITEMS_DEFAULT = {
     text: 'Merge selected cells',
     iconSrc: icon_operation_5_default.a,
     handler() {
-      const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
-      // compute merged Cell rowspan, equal to length of selected rows
-      const rowspan = tableContainer.rows().reduce((sum, row) => {
-        let rowRect = getRelativeRect(row.domNode.getBoundingClientRect(), this.quill.root.parentNode);
-        if (rowRect.y > this.boundary.y - ERROR_LIMIT && rowRect.y + rowRect.height < this.boundary.y + this.boundary.height + ERROR_LIMIT) {
-          sum += 1;
-        }
-        return sum;
-      }, 0);
-
-      // compute merged cell colspan, equal to length of selected cols
-      const colspan = this.columnToolCells.reduce((sum, cell) => {
-        let cellRect = getRelativeRect(cell.getBoundingClientRect(), this.quill.root.parentNode);
-        if (cellRect.x > this.boundary.x - ERROR_LIMIT && cellRect.x + cellRect.width < this.boundary.x + this.boundary.width + ERROR_LIMIT) {
-          sum += 1;
-        }
-        return sum;
-      }, 0);
-      const mergedCell = tableContainer.mergeCells(this.boundary, this.selectedTds, rowspan, colspan, this.quill.root.parentNode);
-      this.quill.update(external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.sources.USER);
-      this.tableSelection.setSelection(mergedCell.domNode.getBoundingClientRect(), mergedCell.domNode.getBoundingClientRect());
+      this.quill.getModule('better-table-plus').mergeSelectedCells();
     }
   },
   unmergeCells: {
     text: 'Unmerge cells',
     iconSrc: icon_operation_6_default.a,
     handler() {
-      const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
-      tableContainer.unmergeCells(this.selectedTds, this.quill.root.parentNode);
-      this.quill.update(external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.sources.USER);
-      this.tableSelection.clearSelection();
+      this.quill.getModule('better-table-plus').unmergeSelectedCells();
     }
   },
   deleteColumn: {
@@ -2548,19 +2949,219 @@ class table_operation_menu_TableOperationMenu {
     return node;
   }
 }
+// CONCATENATED MODULE: ./src/modules/table-toolbar-picker.js
+// Grid picker for the toolbar: hover or arrow keys pick rows x columns,
+// click or Enter inserts the table. Opt-in through the `toolbarPicker` option.
+
+const TOOLBAR_FORMAT = 'better-table-plus';
+const DEFAULTS = {
+  maxRows: 8,
+  maxColumns: 8
+};
+const ICON = '<svg viewBox="0 0 18 18"><rect class="ql-stroke" height="12" width="12" x="3" y="3"></rect>' + '<rect class="ql-fill" height="2" width="3" x="5" y="5"></rect>' + '<rect class="ql-fill" height="2" width="4" x="9" y="5"></rect>' + '<g class="ql-fill ql-transparent"><rect height="2" width="3" x="5" y="8"></rect>' + '<rect height="2" width="4" x="9" y="8"></rect><rect height="2" width="3" x="5" y="11"></rect>' + '<rect height="2" width="4" x="9" y="11"></rect></g></svg>';
+function clampSize(value, fallback) {
+  const n = Math.floor(Number(value));
+  return n >= 1 && n <= 50 ? n : fallback;
+}
+class TableToolbarPicker {
+  constructor(quill, tableModule, options) {
+    this.quill = quill;
+    this.tableModule = tableModule;
+    const opts = options === true ? {} : options;
+    this.maxRows = clampSize(opts.maxRows, DEFAULTS.maxRows);
+    this.maxColumns = clampSize(opts.maxColumns, DEFAULTS.maxColumns);
+    this.rows = 0;
+    this.columns = 0;
+    this.picker = null;
+    this.button = null;
+    const toolbar = quill.getModule('toolbar');
+    if (!toolbar || !toolbar.container) return;
+    this.toolbar = toolbar;
+    const button = toolbar.container.querySelector(`button.ql-${TOOLBAR_FORMAT}`);
+    if (!button) {
+      // eslint-disable-next-line no-console
+      console.warn(`toolbarPicker: no "${TOOLBAR_FORMAT}" button in the toolbar.`);
+      return;
+    }
+    this.button = button;
+    if (!button.innerHTML.trim()) button.innerHTML = ICON;
+    button.setAttribute('aria-haspopup', 'true');
+    button.setAttribute('aria-expanded', 'false');
+    if (!button.hasAttribute('aria-label')) button.setAttribute('aria-label', 'Insert table');
+    this.toggle = this.toggle.bind(this);
+    this.handleDocumentMouseDown = this.handleDocumentMouseDown.bind(this);
+    this.handleKeyDown = this.handleKeyDown.bind(this);
+
+    // The toolbar is built before this module, so it skipped the button as an
+    // unknown format. Register the handler, then attach the button once.
+    toolbar.addHandler(TOOLBAR_FORMAT, this.toggle);
+    const attached = toolbar.controls.some(([, input]) => input === button);
+    if (!attached) toolbar.attach(button);
+  }
+  toggle() {
+    if (this.picker) this.close();else this.open();
+  }
+  open() {
+    const host = this.button.parentNode;
+    host.classList.add('qlbt-toolbar-picker-host');
+    const picker = document.createElement('div');
+    picker.className = 'qlbt-toolbar-picker';
+    picker.setAttribute('role', 'grid');
+    picker.setAttribute('aria-label', 'Table size');
+    const grid = document.createElement('div');
+    grid.className = 'qlbt-toolbar-picker-grid';
+    grid.style.gridTemplateColumns = `repeat(${this.maxColumns}, 1fr)`;
+    const fragment = document.createDocumentFragment();
+    for (let r = 1; r <= this.maxRows; r++) {
+      for (let c = 1; c <= this.maxColumns; c++) {
+        const cell = document.createElement('span');
+        cell.className = 'qlbt-toolbar-picker-cell';
+        cell.dataset.row = r;
+        cell.dataset.column = c;
+        fragment.appendChild(cell);
+      }
+    }
+    grid.appendChild(fragment);
+    const label = document.createElement('div');
+    label.className = 'qlbt-toolbar-picker-label';
+    picker.appendChild(grid);
+    picker.appendChild(label);
+    picker.style.left = `${this.button.offsetLeft}px`;
+    host.appendChild(picker);
+    this.picker = picker;
+    this.grid = grid;
+    this.cells = Array.from(grid.children);
+    this.label = label;
+    this.rows = this.columns = 0;
+    this.select(1, 1);
+
+    // Keep editor focus (and so its selection) while using the picker.
+    picker.addEventListener('mousedown', evt => evt.preventDefault());
+    grid.addEventListener('mouseover', evt => {
+      const {
+        row,
+        column
+      } = evt.target.dataset;
+      if (row) this.select(Number(row), Number(column));
+    });
+    grid.addEventListener('click', evt => {
+      const {
+        row,
+        column
+      } = evt.target.dataset;
+      if (row) this.insert(Number(row), Number(column));
+    });
+    document.addEventListener('mousedown', this.handleDocumentMouseDown, true);
+    // Capture phase so arrow keys and Enter don't also reach the editor.
+    document.addEventListener('keydown', this.handleKeyDown, true);
+    this.button.setAttribute('aria-expanded', 'true');
+    this.button.classList.add('qlbt-toolbar-picker-open');
+  }
+  close() {
+    if (!this.picker) return;
+    document.removeEventListener('mousedown', this.handleDocumentMouseDown, true);
+    document.removeEventListener('keydown', this.handleKeyDown, true);
+    this.picker.remove();
+    this.picker = this.grid = this.cells = this.label = null;
+    this.button.setAttribute('aria-expanded', 'false');
+    this.button.classList.remove('qlbt-toolbar-picker-open');
+  }
+  select(rows, columns) {
+    rows = Math.min(Math.max(rows, 1), this.maxRows);
+    columns = Math.min(Math.max(columns, 1), this.maxColumns);
+    if (rows === this.rows && columns === this.columns) return;
+    this.rows = rows;
+    this.columns = columns;
+    const {
+      maxColumns
+    } = this;
+    this.cells.forEach((cell, i) => {
+      const active = Math.floor(i / maxColumns) < rows && i % maxColumns < columns;
+      cell.classList.toggle('qlbt-toolbar-picker-cell-active', active);
+    });
+    this.label.textContent = `${rows} \u00d7 ${columns}`;
+  }
+  insert(rows, columns) {
+    this.close();
+    this.tableModule.insertTable(rows, columns);
+  }
+  handleDocumentMouseDown(evt) {
+    if (this.picker.contains(evt.target) || this.button.contains(evt.target)) return;
+    this.close();
+  }
+  handleKeyDown(evt) {
+    const moves = {
+      ArrowUp: [-1, 0],
+      ArrowDown: [1, 0],
+      ArrowLeft: [0, -1],
+      ArrowRight: [0, 1]
+    };
+    if (moves[evt.key]) {
+      const [dr, dc] = moves[evt.key];
+      this.select(this.rows + dr, this.columns + dc);
+    } else if (evt.key === 'Enter') {
+      this.insert(this.rows, this.columns);
+    } else if (evt.key === 'Escape') {
+      this.close();
+    } else {
+      return;
+    }
+    evt.preventDefault();
+    evt.stopPropagation();
+  }
+  destroy() {
+    this.close();
+    // The toolbar keeps its click listener, so leave a no-op handler behind.
+    if (this.toolbar) this.toolbar.addHandler(TOOLBAR_FORMAT, () => {});
+  }
+}
 // CONCATENATED MODULE: ./src/utils/node-matchers.js
 
 
+
+
+// The 'table-cell-line' value of a pasted cell line. A list item in the cell
+// (a pasted <li>, or a copied cell line with data-list) keeps its list type
+// inside the value: a separate 'list' attribute would turn the line into
+// Quill's list item and split the table.
+function cellLineValue(attributes, value) {
+  const list = cellListOf(attributes);
+  return list ? Object.assign({}, value, {
+    list
+  }) : value;
+}
 const Delta = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.import('delta');
+
+// Returns the 1-based row and cell position of a <td>/<th> inside its table.
+// The clipboard matchers run once per cell, so this must not scan the table:
+// the native rowIndex/cellIndex properties are O(1) and only count rows and
+// cells of the cell's own table (not nested tables). cellIndex counts <td>
+// and <th> together, so mixed header/data rows get distinct cell ids.
+function getCellPosition(node) {
+  const row = node.parentNode;
+  let rowIndex = row && typeof row.rowIndex === 'number' ? row.rowIndex : -1;
+  let cellIndex = typeof node.cellIndex === 'number' ? node.cellIndex : -1;
+
+  // Malformed markup (e.g. a <tr> outside a table section): fall back to the
+  // position among siblings, which is cheap and stays within one parent.
+  if (rowIndex < 0 && row && row.parentNode) {
+    rowIndex = Array.prototype.indexOf.call(row.parentNode.children, row);
+  }
+  if (cellIndex < 0 && row) {
+    cellIndex = Array.prototype.indexOf.call(row.children, node);
+  }
+  return {
+    rowId: rowIndex + 1,
+    cellId: cellIndex + 1
+  };
+}
 
 // rebuild delta
 function matchTableCell(node, delta, scroll) {
-  const row = node.parentNode;
-  const table = row.parentNode.tagName === 'TABLE' ? row.parentNode : row.parentNode.parentNode;
-  const rows = Array.from(table.querySelectorAll('tr'));
-  const cells = Array.from(row.querySelectorAll('td'));
-  const rowId = rows.indexOf(row) + 1;
-  const cellId = cells.indexOf(node) + 1;
+  const {
+    rowId,
+    cellId
+  } = getCellPosition(node);
   const colspan = node.getAttribute('colspan') || false;
   const rowspan = node.getAttribute('rowspan') || false;
   const cellBg = node.getAttribute('data-cell-bg') || node.style.backgroundColor; // The td from external table has no 'data-cell-bg' 
@@ -2608,14 +3209,14 @@ function matchTableCell(node, delta, scroll) {
       newDelta.insert(op.insert, Object.assign({}, Object.assign({}, {
         row: rowId
       }, op.attributes.table), {
-        'table-cell-line': {
+        'table-cell-line': cellLineValue(op.attributes, {
           row: rowId,
           cell: cellId,
           rowspan,
           colspan,
           'cell-bg': cellBg
-        }
-      }, _omit(op.attributes, ['table'])));
+        })
+      }, _omit(op.attributes, ['table', 'table-cell-line', 'list'])));
     } else {
       // bugfix: remove background attr from the delta of table cell
       //         to prevent unexcepted background attr append.
@@ -2631,12 +3232,10 @@ function matchTableCell(node, delta, scroll) {
 
 // replace th tag with td tag
 function matchTableHeader(node, delta, scroll) {
-  const row = node.parentNode;
-  const table = row.parentNode.tagName === 'TABLE' ? row.parentNode : row.parentNode.parentNode;
-  const rows = Array.from(table.querySelectorAll('tr'));
-  const cells = Array.from(row.querySelectorAll('th'));
-  const rowId = rows.indexOf(row) + 1;
-  const cellId = cells.indexOf(node) + 1;
+  const {
+    rowId,
+    cellId
+  } = getCellPosition(node);
   const colspan = node.getAttribute('colspan') || false;
   const rowspan = node.getAttribute('rowspan') || false;
 
@@ -2677,12 +3276,12 @@ function matchTableHeader(node, delta, scroll) {
       }
       lines.forEach(text => {
         text === '\n' ? newDelta.insert('\n', {
-          'table-cell-line': {
+          'table-cell-line': cellLineValue(op.attributes, {
             row: rowId,
             cell: cellId,
             rowspan,
             colspan
-          }
+          })
         }) : newDelta.insert(text, op.attributes);
       });
     } else {
@@ -2692,14 +3291,14 @@ function matchTableHeader(node, delta, scroll) {
   }, new Delta());
   return delta.reduce((newDelta, op) => {
     if (op.insert && typeof op.insert === 'string' && op.insert.startsWith('\n')) {
-      newDelta.insert(op.insert, Object.assign({}, {
-        'table-cell-line': {
+      newDelta.insert(op.insert, {
+        'table-cell-line': cellLineValue(op.attributes, {
           row: rowId,
           cell: cellId,
           rowspan,
           colspan
-        }
-      }));
+        })
+      });
     } else {
       newDelta.insert(op.insert, Object.assign({}, _omit(op.attributes, ['table', 'table-cell-line'])));
     }
@@ -2728,9 +3327,17 @@ function matchTable(node, delta, scroll) {
   if (colsNumber === maxCellsNumber) {
     return delta;
   } else {
-    for (let i = 0; i < maxCellsNumber - colsNumber; i++) {
+    // issue #2: tables from Word/Outlook have no <col> tags but carry their
+    //          widths on the cells, so read them instead of using the default
+    const colWidths = getColumnWidthsFromCells(node, maxCellsNumber);
+    const {
+      defaultColumnWidth
+    } = getTableOptions(scroll);
+    for (let i = colsNumber; i < maxCellsNumber; i++) {
       newColDelta.insert('\n', {
-        'table-col': true
+        'table-col': {
+          width: colWidths[i] || defaultColumnWidth
+        }
       });
     }
     if (colsNumber === 0) return newColDelta.concat(delta);
@@ -2747,7 +3354,197 @@ function matchTable(node, delta, scroll) {
     }, new Delta());
   }
 }
+const LENGTH_TO_PX = {
+  px: 1,
+  pt: 96 / 72,
+  pc: 16,
+  in: 96,
+  cm: 96 / 2.54,
+  mm: 96 / 25.4
+};
+
+// "225.0pt" -> 300, "120" -> 120, "50%" -> "50%"; anything else -> null
+function parseLength(value) {
+  if (value == null) return null;
+  const match = String(value).trim().match(/^(\d*\.?\d+)\s*(px|pt|pc|in|cm|mm|%)?$/i);
+  if (!match) return null;
+  const number = parseFloat(match[1]);
+  if (!(number > 0)) return null;
+  const unit = (match[2] || 'px').toLowerCase();
+  if (unit === '%') return `${number}%`;
+  return Math.round(number * LENGTH_TO_PX[unit]);
+}
+
+// CSS width wins over the legacy width attribute, as in the browser
+function getCellWidth(cell) {
+  return parseLength(cell.style && cell.style.width) || parseLength(cell.getAttribute('width'));
+}
+function splitWidth(width, parts) {
+  if (width == null || parts <= 1) return width;
+  return typeof width === 'string' ? `${(parseFloat(width) / parts).toFixed(2)}%` : Math.round(width / parts);
+}
+
+// Column widths of a pasted table, taken from its cells. Uses the first row
+// that has one unmerged cell per column; otherwise splits the widths of the
+// top row's merged cells evenly. Unknown widths are left undefined.
+function getColumnWidthsFromCells(table, columnsNumber) {
+  const rows = table.rows ? Array.from(table.rows) : Array.from(table.querySelectorAll('tr'));
+  const cellsOf = row => Array.from(row.children).filter(cell => {
+    return cell.tagName === 'TD' || cell.tagName === 'TH';
+  });
+  const simpleRow = rows.find(row => {
+    const cells = cellsOf(row);
+    return cells.length === columnsNumber && cells.every(cell => parseInt(cell.getAttribute('colspan') || 1, 10) === 1) && cells.some(cell => getCellWidth(cell) != null);
+  });
+  if (simpleRow) return cellsOf(simpleRow).map(getCellWidth);
+  const widths = [];
+  if (rows.length === 0) return widths;
+  cellsOf(rows[0]).forEach(cell => {
+    const colspan = parseInt(cell.getAttribute('colspan') || 1, 10) || 1;
+    const width = splitWidth(getCellWidth(cell), colspan);
+    for (let i = 0; i < colspan; i++) widths.push(width);
+  });
+  return widths;
+}
+// CONCATENATED MODULE: ./src/utils/column-index.js
+/**
+ * Column indexes from the table structure instead of pixel geometry.
+ *
+ * Looking up a column by comparing the selection edge with the column tool
+ * cells breaks as soon as the tool cells and the table cells drift apart by
+ * more than ERROR_LIMIT pixels (which happens after inserting a column), and
+ * then insertColumnRight throws "Cannot read properties of undefined
+ * (reading 'next')" (upstream issue #9).
+ */
+
+/**
+ * Map every TableCell blot of a table to the column range it covers,
+ * taking rowspan and colspan of earlier cells into account.
+ * @param  {TableContainer} tableContainer
+ * @return {Map<TableCell, {start: number, end: number}>}
+ */
+function getCellColumnRanges(tableContainer) {
+  const ranges = new Map();
+  const occupied = [];
+  tableContainer.rows().forEach((row, rowIndex) => {
+    const taken = occupied[rowIndex] || (occupied[rowIndex] = new Set());
+    let col = 0;
+    row.children.forEach(cell => {
+      while (taken.has(col)) col += 1;
+      const formats = cell.formats();
+      const rowspan = parseInt(formats.rowspan, 10) || 1;
+      const colspan = parseInt(formats.colspan, 10) || 1;
+      for (let r = 0; r < rowspan; r += 1) {
+        const set = occupied[rowIndex + r] || (occupied[rowIndex + r] = new Set());
+        for (let c = 0; c < colspan; c += 1) set.add(col + c);
+      }
+      ranges.set(cell, {
+        start: col,
+        end: col + colspan - 1
+      });
+      col += colspan;
+    });
+  });
+  return ranges;
+}
+
+/**
+ * Column range [start, end] covered by the given cells, or null if no cell
+ * belongs to the table.
+ * @param  {TableContainer} tableContainer
+ * @param  {TableCell[]} cells
+ * @return {{start: number, end: number} | null}
+ */
+function getSelectedColumnRange(tableContainer, cells) {
+  const ranges = getCellColumnRanges(tableContainer);
+  const colCount = tableContainer.colGroup().children.length;
+  let start = Infinity;
+  let end = -Infinity;
+  cells.forEach(cell => {
+    const range = ranges.get(cell);
+    if (!range) return;
+    start = Math.min(start, range.start);
+    end = Math.max(end, range.end);
+  });
+  if (start === Infinity) return null;
+  return {
+    start: Math.min(start, colCount - 1),
+    end: Math.min(end, colCount - 1)
+  };
+}
+// CONCATENATED MODULE: ./src/utils/cell-paste.js
+
+
+const cell_paste_Delta = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.import('delta');
+
+// Block-level attributes that must not reach the text of a table cell line.
+const BLOCK_ATTRIBUTES = ['table', 'row', 'table-col', 'table-cell-line', 'list', 'blockquote', 'code-block', 'header', 'indent', 'align', 'direction'];
+
+// Block attributes a pasted line keeps when it becomes a cell line (they are
+// class/style attributors, so the cell line can hold them).
+const LINE_ATTRIBUTES = ['indent', 'align', 'direction'];
+function inlineAttributes(attributes) {
+  if (!attributes) return undefined;
+  const result = {};
+  Object.keys(attributes).forEach(key => {
+    if (BLOCK_ATTRIBUTES.indexOf(key) === -1) result[key] = attributes[key];
+  });
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+function lineAttributes(attributes, cellLineFormat) {
+  const cellLine = Object.assign({}, cellLineFormat);
+  // A pasted list item keeps its list type; any other pasted line takes the
+  // list type of the line it is pasted into, like typing there would.
+  const list = cellListOf(attributes) || cellListOf({
+    'table-cell-line': cellLineFormat
+  });
+  if (list) {
+    cellLine.list = list;
+  } else {
+    delete cellLine.list;
+  }
+  const result = {
+    'table-cell-line': cellLine
+  };
+  if (attributes) {
+    LINE_ATTRIBUTES.forEach(key => {
+      if (attributes[key] != null) result[key] = attributes[key];
+    });
+  }
+  return result;
+}
+
+/**
+ * Turn pasted content into lines of the table cell it is pasted into.
+ *
+ * Without this every pasted line break kept its own block format (a plain
+ * paragraph, a list item, a quote, or another table's cell) and split the
+ * table in two (#13). Inline formats such as bold or links are kept, and so
+ * are list types, indents and alignment, which a cell line can show.
+ *
+ * @param  {Delta}  delta           converted clipboard content
+ * @param  {Object} cellLineFormat  the 'table-cell-line' format of the target line
+ * @return {Delta}
+ */
+function toCellLines(delta, cellLineFormat) {
+  const result = new cell_paste_Delta();
+  delta.ops.forEach(op => {
+    if (typeof op.insert !== 'string') {
+      result.insert(op.insert, inlineAttributes(op.attributes));
+      return;
+    }
+    const parts = op.insert.split('\n');
+    parts.forEach((text, i) => {
+      if (text) result.insert(text, inlineAttributes(op.attributes));
+      if (i < parts.length - 1) {
+        result.insert('\n', lineAttributes(op.attributes, cellLineFormat));
+      }
+    });
+  });
+  return result;
+}
 // CONCATENATED MODULE: ./src/quill-better-table-plus.js
+
 
 
 
@@ -2759,26 +3556,34 @@ function matchTable(node, delta, scroll) {
 
 
 
+
 const Module = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.import('core/module');
 const quill_better_table_plus_Delta = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.import('delta');
 class quill_better_table_plus_BetterTablePlus extends Module {
   static register() {
     external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.register(TableCol, true);
     external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.register(TableColGroup, true);
-    external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.register(TableCellLine, true);
+    external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.register(table_TableCellLine, true);
     external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.register(TableCell, true);
     external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.register(TableRow, true);
     external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.register(TableBody, true);
     external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.register(table_TableContainer, true);
-    external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.register(table_TableViewWrapper, true);
+    external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.register(TableViewWrapper, true);
     // register customized Header，overwriting quill built-in Header
     // Quill.register('formats/header', Header, true);
   }
   constructor(quill, options) {
     super(quill, options);
+    this.handleRootScroll = this.handleRootScroll.bind(this);
+    this.handleWrapperScroll = this.handleWrapperScroll.bind(this);
+
+    // defaultColumnWidth / fullWidth, read by the table blots and matchers
+    setTableOptions(quill.scroll, options);
+    // lets a table blot drop the tools when it is removed from the editor
+    setTableModule(quill.scroll, this);
 
     // handle click on quill-better-table
-    this.quill.root.addEventListener('click', evt => {
+    this.handleRootClick = evt => {
       // bugfix: evt.path is undefined in Safari, FF, Micro Edge
       const path = getEventComposedPath(evt);
       if (!path || path.length <= 0) return;
@@ -2795,12 +3600,12 @@ class quill_better_table_plus_BetterTablePlus extends Module {
         // other clicked
         this.hideTableTools();
       }
-    }, false);
+    };
+    this.quill.root.addEventListener('click', this.handleRootClick, false);
 
     // handle right click on quill-better-table
-    this.quill.root.addEventListener('contextmenu', evt => {
+    this.handleRootContextMenu = evt => {
       if (!this.table) return true;
-      evt.preventDefault();
 
       // bugfix: evt.path is undefined in Safari, FF, Micro Edge
       const path = getEventComposedPath(evt);
@@ -2814,43 +3619,59 @@ class quill_better_table_plus_BetterTablePlus extends Module {
       const cellNode = path.filter(node => {
         return node.tagName && node.tagName.toUpperCase() === 'TD' && node.getAttribute('data-row');
       })[0];
+
+      // Right click outside a table cell: keep the browser's own context menu
+      // and don't touch the table selection (cellNode would be undefined).
+      if (!tableNode || !cellNode) return;
+      evt.preventDefault();
+
+      // Right click in a different table: move the table tools there first.
+      if (tableNode !== this.table) {
+        this.hideTableTools();
+        this.showTableTools(tableNode, quill, options);
+      }
       let isTargetCellSelected = this.tableSelection.selectedTds.map(tableCell => tableCell.domNode).includes(cellNode);
       if (this.tableSelection.selectedTds.length <= 0 || !isTargetCellSelected) {
         this.tableSelection.setSelection(cellNode.getBoundingClientRect(), cellNode.getBoundingClientRect());
       }
       if (this.tableOperationMenu) this.tableOperationMenu = this.tableOperationMenu.destroy();
-      if (tableNode) {
-        this.tableOperationMenu = new table_operation_menu_TableOperationMenu({
-          table: tableNode,
-          row: rowNode,
-          cell: cellNode,
-          left: evt.pageX,
-          top: evt.pageY
-        }, quill, options.operationMenu);
-      }
-    }, false);
+      this.tableOperationMenu = new table_operation_menu_TableOperationMenu({
+        table: tableNode,
+        row: rowNode,
+        cell: cellNode,
+        left: evt.pageX,
+        top: evt.pageY
+      }, quill, options.operationMenu);
+    };
+    this.quill.root.addEventListener('contextmenu', this.handleRootContextMenu, false);
 
     // add keyboard binding：Backspace
     // prevent user hits backspace to delete table cell
-    const KeyBoard = quill.getModule('keyboard');
+    // Modifier keys are set to null so Shift/Ctrl/Alt/Meta + Backspace are
+    // guarded too; otherwise Quill's catch-all Backspace binding merges the
+    // line after the table into the last cell.
     quill.keyboard.addBinding({
-      key: 'Backspace'
-    }, {}, function (range, context) {
-      if (range.index === 0 || this.quill.getLength() <= 1) return true;
-      const [line] = this.quill.getLine(range.index);
-      if (context.offset === 0) {
-        const [prev] = this.quill.getLine(range.index - 1);
-        if (prev != null) {
-          if (prev.statics.blotName === 'table-cell-line' && line.statics.blotName !== 'table-cell-line') return false;
-        }
-      }
-      return true;
+      key: 'Backspace',
+      shiftKey: null,
+      ctrlKey: null,
+      altKey: null,
+      metaKey: null
+    }, {
+      collapsed: true
+    }, function (range, context) {
+      // Only the start of a line can merge into a table cell above it.
+      // Quill already passes the current line, so look up only the previous.
+      if (context.offset !== 0 || range.index === 0) return true;
+      const line = context.line;
+      if (line && line.statics.blotName === 'table-cell-line') return true;
+      const [prev] = this.quill.getLine(range.index - 1);
+      return !(prev != null && prev.statics.blotName === 'table-cell-line');
     });
     // since only one matched bindings callback will excute.
     // expected my binding callback excute first
-    // I changed the order of binding callbacks
-    let thisBinding = quill.keyboard.bindings.Backspace.pop();
-    quill.keyboard.bindings.Backspace.splice(0, 1, thisBinding);
+    // Move it to the front without dropping any existing Backspace binding.
+    const backspaceBindings = quill.keyboard.bindings.Backspace;
+    backspaceBindings.unshift(backspaceBindings.pop());
 
     // add Matchers to match and render quill-better-table for initialization
     // or pasting
@@ -2863,11 +3684,56 @@ class quill_better_table_plus_BetterTablePlus extends Module {
     quill.clipboard.matchers = quill.clipboard.matchers.filter(matcher => {
       return matcher[0] !== 'tr';
     });
+
+    // A list in a table cell is kept in the cell line's value (see
+    // TableCellLine.format). Report it as 'list' as well, as Quill does for
+    // any other line, so the toolbar shows the list buttons as active and
+    // Quill's own list bindings (Enter on an empty item, Backspace at the
+    // start of one, Tab to indent) work in cells too.
+    const getFormat = quill.getFormat.bind(quill);
+    quill.getFormat = (...args) => withCellList(getFormat(...args));
+
+    // Content pasted into a table cell becomes lines of that cell, so quotes
+    // or several paragraphs don't split the table (#13), and pasted list
+    // items become list items of the cell. Quill passes
+    // the formats at the paste position to convert() only for user pastes.
+    const clipboard = quill.clipboard;
+    const convert = clipboard.convert.bind(clipboard);
+    clipboard.convert = (data, formats = {}) => {
+      const cellLineFormat = formats[table_TableCellLine.blotName];
+      if (!cellLineFormat) return convert(data, formats);
+      const rest = Object.assign({}, formats);
+      delete rest[table_TableCellLine.blotName];
+      return toCellLines(convert(data, rest), cellLineFormat);
+    };
+    // dangerouslyPasteHTML(index, html) converts without formats, so handle
+    // a paste into a cell here too.
+    const dangerouslyPasteHTML = clipboard.dangerouslyPasteHTML.bind(clipboard);
+    clipboard.dangerouslyPasteHTML = (index, html, source) => {
+      if (typeof index === 'number') {
+        const cellLineFormat = quill.getFormat(index, 0)[table_TableCellLine.blotName];
+        if (cellLineFormat) {
+          const paste = toCellLines(convert({
+            html,
+            text: ''
+          }), cellLineFormat);
+          quill.updateContents(new quill_better_table_plus_Delta().retain(index).concat(paste), source || external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.sources.API);
+          quill.setSelection(index + paste.length(), external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.sources.SILENT);
+          return;
+        }
+      }
+      dangerouslyPasteHTML(index, html, source);
+    };
+
+    // Opt-in rows x columns grid on a toolbar button
+    if (options.toolbarPicker) {
+      this.toolbarPicker = new TableToolbarPicker(quill, this, options.toolbarPicker);
+    }
   }
   getTable(range = this.quill.getSelection()) {
     if (range == null) return [null, null, null, -1];
     const [cellLine, offset] = this.quill.getLine(range.index);
-    if (cellLine == null || cellLine.statics.blotName !== TableCellLine.blotName) {
+    if (cellLine == null || cellLine.statics.blotName !== table_TableCellLine.blotName) {
       return [null, null, null, -1];
     }
     const cell = cellLine.tableCell();
@@ -2887,9 +3753,14 @@ class quill_better_table_plus_BetterTablePlus extends Module {
     let delta = new quill_better_table_plus_Delta().retain(range.index);
     delta.insert('\n');
     // insert table column
+    const {
+      defaultColumnWidth
+    } = getTableOptions(this.quill.scroll);
     delta = new Array(columns).fill('\n').reduce((memo, text) => {
       memo.insert(text, {
-        'table-col': true
+        'table-col': {
+          width: defaultColumnWidth
+        }
       });
       return memo;
     }, delta);
@@ -2909,15 +3780,52 @@ class quill_better_table_plus_BetterTablePlus extends Module {
     this.quill.updateContents(delta, external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.sources.USER);
     this.quill.setSelection(range.index + columns + 1, external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.sources.API);
   }
+
+  // The API methods below work on the selected cells. A single click into
+  // a table selects nothing (the selection tool only exists after that first
+  // click), typing clears the selection, and the cursor can move by keyboard
+  // or code. So, before each operation, select the cell the cursor is in when
+  // it is not part of the current selection, showing the table tools on its
+  // table first if needed. Returns false when there is nothing to work on.
+  prepareSelection({
+    needCells = true
+  } = {}) {
+    const quill = this.quill;
+    const range = quill.getSelection() || quill.selection && (quill.selection.lastRange || quill.selection.savedRange);
+    const [table,, cell] = this.getTable(range);
+    if (table && cell) {
+      if (this.table !== table.domNode) {
+        if (this.table) this.hideTableTools();
+        this.showTableTools(table.domNode, quill, this.options);
+      }
+      const selectedTds = this.tableSelection.selectedTds;
+      // keep a selection of several cells made by dragging; otherwise
+      // follow the cursor
+      if (selectedTds.length <= 1 && !selectedTds.includes(cell)) {
+        const rect = cell.domNode.getBoundingClientRect();
+        this.tableSelection.setSelection(rect, rect);
+      }
+    }
+    if (!this.table || needCells && (!this.tableSelection || this.tableSelection.selectedTds.length === 0)) {
+      // eslint-disable-next-line no-console
+      console.warn('better-table-plus: put the cursor in a table cell or select cells first.');
+      return false;
+    }
+    return true;
+  }
   tableInsertColumn(columnType) {
+    if (!this.prepareSelection()) return;
     const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
     const tableSelection = this.tableSelection;
     const tableColumnTool = this.columnTool;
-    const columnToolCells = tableColumnTool.colToolCells();
-    let colIndex = getColToolCellIndexByBoundary(columnToolCells, tableSelection.boundary, (cellRect, boundary) => {
-      return Math.abs(cellRect.x + cellRect.width - boundary.x1) <= ERROR_LIMIT;
-    }, tableSelection.quill.root.parentNode);
-    const newColumn = tableContainer.insertColumn(tableSelection.boundary, colIndex, columnType === "right", tableSelection.quill.root.parentNode);
+    const isRight = columnType === "right";
+
+    // Resolve the column from the table structure, not from column tool
+    // geometry, which drifts after inserts and made "insert right" throw (#9).
+    const range = getSelectedColumnRange(tableContainer, tableSelection.selectedTds);
+    if (range == null) return;
+    const colIndex = isRight ? range.end : range.start;
+    const newColumn = tableContainer.insertColumn(tableSelection.boundary, colIndex, isRight, tableSelection.quill.root.parentNode);
     tableColumnTool.updateToolCells();
     tableSelection.quill.update(external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.sources.USER);
     tableSelection.quill.setSelection(tableSelection.quill.getIndex(newColumn[0]), 0, external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.sources.SILENT);
@@ -2930,6 +3838,7 @@ class quill_better_table_plus_BetterTablePlus extends Module {
     this.tableInsertColumn("right");
   }
   tableInsertRow(rowType) {
+    if (!this.prepareSelection()) return;
     const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
     const tableSelection = this.tableSelection;
     const affectedCells = tableContainer.insertRow(tableSelection.boundary, rowType === "below", tableSelection.quill.root.parentNode);
@@ -2944,6 +3853,7 @@ class quill_better_table_plus_BetterTablePlus extends Module {
     this.tableInsertRow("below");
   }
   deleteRow() {
+    if (!this.prepareSelection()) return;
     const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
     const tableSelection = this.tableSelection;
     tableContainer.deleteRow(tableSelection.boundary, tableSelection.quill.root.parentNode);
@@ -2951,13 +3861,14 @@ class quill_better_table_plus_BetterTablePlus extends Module {
     tableSelection.clearSelection();
   }
   deleteColumn() {
+    if (!this.prepareSelection()) return;
     const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
     const tableSelection = this.tableSelection;
     const tableColumnTool = this.columnTool;
-    const columnToolCells = tableColumnTool.colToolCells();
-    let colIndexes = getColToolCellIndexesByBoundary(columnToolCells, tableSelection.boundary, (cellRect, boundary) => {
-      return cellRect.x + ERROR_LIMIT > boundary.x && cellRect.x + cellRect.width - ERROR_LIMIT < boundary.x1;
-    }, tableSelection.quill.root.parentNode);
+    const range = getSelectedColumnRange(tableContainer, tableSelection.selectedTds);
+    if (range == null) return;
+    const colIndexes = [];
+    for (let i = range.start; i <= range.end; i += 1) colIndexes.push(i);
     let isDeleteTable = tableContainer.deleteColumns(tableSelection.boundary, colIndexes, tableSelection.quill.root.parentNode);
     if (!isDeleteTable) {
       tableColumnTool.updateToolCells();
@@ -2966,15 +3877,158 @@ class quill_better_table_plus_BetterTablePlus extends Module {
     }
   }
   deleteTable() {
+    if (!this.prepareSelection({
+      needCells: false
+    })) return;
     const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
     tableContainer.tableDestroy();
+  }
+
+  // Merge the selected cells into one. Used by the operation menu too.
+  mergeCells() {
+    if (this.prepareSelection()) this.mergeSelectedCells();
+  }
+
+  // mergeCells without the cursor check; the operation menu has already
+  // selected the right-clicked cells.
+  mergeSelectedCells() {
+    const quill = this.quill;
+    const tableSelection = this.tableSelection;
+    const {
+      boundary,
+      selectedTds
+    } = tableSelection;
+    if (selectedTds.length < 2) return;
+    const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
+    const editorWrapper = quill.root.parentNode;
+    // measure rows and column tool cells in one pass before mutating
+    const rows = tableContainer.rows();
+    const rowRects = measureRelativeRects(rows, editorWrapper);
+    const colToolCells = this.columnTool.colToolCells();
+    const colToolCellRects = measureRelativeRects(colToolCells, editorWrapper, cell => cell);
+
+    // rowspan of the merged cell = number of selected rows
+    const rowspan = rows.reduce((sum, row) => {
+      const rect = rowRects.get(row);
+      return rect.y > boundary.y - ERROR_LIMIT && rect.y + rect.height < boundary.y + boundary.height + ERROR_LIMIT ? sum + 1 : sum;
+    }, 0);
+    // colspan of the merged cell = number of selected columns
+    const colspan = colToolCells.reduce((sum, cell) => {
+      const rect = colToolCellRects.get(cell);
+      return rect.x > boundary.x - ERROR_LIMIT && rect.x + rect.width < boundary.x + boundary.width + ERROR_LIMIT ? sum + 1 : sum;
+    }, 0);
+    const mergedCell = tableContainer.mergeCells(boundary, selectedTds, rowspan, colspan, editorWrapper);
+    quill.update(external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.sources.USER);
+    const rect = mergedCell.domNode.getBoundingClientRect();
+    tableSelection.setSelection(rect, rect);
+  }
+
+  // Split the selected merged cells back into single cells.
+  unmergeCells() {
+    if (this.prepareSelection()) this.unmergeSelectedCells();
+  }
+  unmergeSelectedCells() {
+    const tableContainer = external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.find(this.table);
+    tableContainer.unmergeCells(this.tableSelection.selectedTds, this.quill.root.parentNode);
+    this.quill.update(external_commonjs_quill_commonjs2_quill_amd_quill_root_Quill_default.a.sources.USER);
+    this.tableSelection.clearSelection();
   }
   showTableTools(table, quill, options) {
     this.table = table;
     this.columnTool = new table_column_tool_TableColumnTool(table, quill, options);
     this.tableSelection = new table_selection_TableSelection(table, quill, options);
+    this.rootScroll = {
+      left: quill.root.scrollLeft,
+      top: quill.root.scrollTop
+    };
+    this.quill.root.addEventListener('scroll', this.handleRootScroll, {
+      passive: true
+    });
+    // Only the shown table's wrapper needs a scroll listener; the other
+    // tables have no tools to move.
+    this.tableWrapper = table.parentNode;
+    this.tableWrapper.addEventListener('scroll', this.handleWrapperScroll, {
+      passive: true
+    });
+  }
+
+  // The table's own horizontal scroll. The column tool follows at once (one
+  // cheap write); the selection lines are moved once per frame.
+  handleWrapperScroll(evt) {
+    if (this.columnTool) {
+      this.columnTool.domNode.scrollLeft = evt.target.scrollLeft;
+    }
+    if (this.wrapperScrollFrame) return;
+    this.wrapperScrollFrame = requestAnimationFrame(() => {
+      this.wrapperScrollFrame = null;
+      const tableSelection = this.tableSelection;
+      if (tableSelection && tableSelection.selectedTds.length > 0) {
+        tableSelection.repositionHelpLines();
+      }
+    });
+  }
+
+  // Keep the column tool and selection lines on the table while the editor
+  // itself scrolls (#10). The selection boundary is refreshed too, because
+  // row/column operations compare it with the cells' current positions.
+  handleRootScroll() {
+    if (this.scrollFrame) return;
+    this.scrollFrame = requestAnimationFrame(() => {
+      this.scrollFrame = null;
+      if (!this.table) return;
+      const root = this.quill.root;
+      const dx = root.scrollLeft - this.rootScroll.left;
+      const dy = root.scrollTop - this.rootScroll.top;
+      this.rootScroll = {
+        left: root.scrollLeft,
+        top: root.scrollTop
+      };
+      this.columnTool && this.columnTool.updatePosition();
+      const tableSelection = this.tableSelection;
+      if (tableSelection && tableSelection.selectedTds.length > 0) {
+        const b = tableSelection.boundary;
+        b.x -= dx;
+        b.x1 -= dx;
+        b.y -= dy;
+        b.y1 -= dy;
+        tableSelection.repositionHelpLines();
+      }
+    });
+  }
+
+  // Called by TableContainer when its blot leaves the editor (undo, delete,
+  // setContents, even silent ones). The tools are otherwise only hidden on a
+  // click, and would keep listening and pin the detached table.
+  handleTableDetach(table) {
+    if (this.table === table) this.hideTableTools();
+  }
+
+  // Quill has no module teardown; call this before dropping the editor.
+  destroy() {
+    this.hideTableTools();
+    if (this.toolbarPicker) this.toolbarPicker = this.toolbarPicker.destroy();
+    setTableModule(this.quill.scroll, null);
+    this.quill.root.removeEventListener('click', this.handleRootClick, false);
+    this.quill.root.removeEventListener('contextmenu', this.handleRootContextMenu, false);
   }
   hideTableTools() {
+    this.quill.root.removeEventListener('scroll', this.handleRootScroll, {
+      passive: true
+    });
+    if (this.tableWrapper) {
+      this.tableWrapper.removeEventListener('scroll', this.handleWrapperScroll, {
+        passive: true
+      });
+      this.tableWrapper = null;
+    }
+    if (this.wrapperScrollFrame) {
+      cancelAnimationFrame(this.wrapperScrollFrame);
+      this.wrapperScrollFrame = null;
+    }
+    if (this.scrollFrame) {
+      cancelAnimationFrame(this.scrollFrame);
+      this.scrollFrame = null;
+    }
     this.columnTool && this.columnTool.destroy();
     this.tableSelection && this.tableSelection.destroy();
     this.tableOperationMenu && this.tableOperationMenu.destroy();
@@ -3107,6 +4161,21 @@ function makeTableArrowHandler(up) {
       return false;
     }
   };
+}
+
+// Adds 'list' to formats from quill.getFormat() for cell lines that are list
+// items. Like Quill's own combined formats, it is only set when every line
+// has a list, and is an array when the lines differ.
+function withCellList(formats) {
+  const cellLine = formats && formats[table_TableCellLine.blotName];
+  if (cellLine == null || formats.list != null) return formats;
+  const lists = (Array.isArray(cellLine) ? cellLine : [cellLine]).map(value => {
+    return value && typeof value === 'object' ? value.list : undefined;
+  });
+  if (lists.length === 0 || lists.some(list => !list)) return formats;
+  const types = lists.filter((list, i) => lists.indexOf(list) === i);
+  formats.list = types.length === 1 ? types[0] : types;
+  return formats;
 }
 function isTableCell(blot) {
   return blot.statics.blotName === TableCell.blotName;

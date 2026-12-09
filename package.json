@@ -1,6 +1,6 @@
 {
   "name": "@jimmiephlink/quill-better-table-plus",
-  "version": "0.1.8",
+  "version": "0.2.0",
   "description": "Module for better table in Quill, more useful features are supported.",
   "main": "dist/quill-better-table-plus.cjs",
   "module": "dist/quill-better-table-plus.esm.js",

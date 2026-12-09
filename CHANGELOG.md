@@ -5,6 +5,57 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-09
+
+First release of the fork as **`@jimmiephlink/quill-better-table-plus`**. It brings a round of performance work, fixes for most of the open issues on the original quill-better-table-plus repo, and several new features.
+
+Try it in the live demo: https://jimmiephlink.github.io/quill-better-table-plus/
+
+### Package rename
+- The package is now `@jimmiephlink/quill-better-table-plus`. Install with `npm install @jimmiephlink/quill-better-table-plus`. The UMD global is still `quillBetterTablePlus`.
+- README and LICENSE credit the original authors: soccerloway (quill-better-table) and seehar (quill-better-table-plus).
+
+### Performance
+- **Drag selection**: cell rects are measured once per drag, and updates are coalesced to one per animation frame. A 200-step drag on a 20×8 table went from about 119,000 `getBoundingClientRect` calls to 161.
+- **Table operations**: inserting and deleting rows and columns, merging and unmerging now read layout before they write to the DOM. On an 80×10 table, insert column went from 24 layout passes to 4, and delete column from 23 to 4. This also fixes column widths drifting until the grid broke after a series of operations.
+- **Column widths**: `updateTableWidth` batches its reads and writes and coalesces calls in the same tick. The column tool walks the colgroup once instead of O(C²).
+- **Paste**: table paste matchers use `rowIndex` and `cellIndex` instead of searching the DOM.
+- **Scroll**: the table wrapper no longer has a non-passive scroll listener on every table. Only the table whose tools are shown is listened to, passively.
+- **Hot paths**: fewer allocations in cell, row and header format checks, and the Backspace guard does less work on each keypress.
+- **Leaks**: drag listeners no longer pile up when a drag ends outside the editor. Table tools are removed when their table leaves the editor by undo, `deleteText` or `setContents`, including silent changes.
+
+### New features
+- **`fullWidth`** option (default `true`). Set it to `false` to keep columns at pixel widths, so the table is exactly as wide as its columns.
+- **`defaultColumnWidth`** option (default `100`): the width in pixels of new columns.
+- **`toolbarPicker`** option: turns a `better-table-plus` toolbar button into a grid picker for the table size (`true` for 8×8, or `{ maxRows, maxColumns }`).
+- **Lists in cells**: bullet and numbered lists work inside table cells. Checklists become bullets.
+- **Table width handle**: with `fullWidth: false`, dragging the right edge of the last column changes the width of the whole table.
+- **`mergeCells()` and `unmergeCells()`** join the other table operations in the API. All operations now work on the cell the cursor is in, or on the cells selected by dragging.
+- **`destroy()`** removes the module's listeners and table tools, for apps that remove editors.
+- Pasted tables from Word and Outlook keep their column widths.
+
+### Fixes for issues from the original repo
+- Row header cells dropped when pasting a table (issue 7).
+- Backspace after a table deleting its last cell (issue 14).
+- Right-click outside a table throwing an error (issue 15).
+- Resizing the last column crashing and leaving the resize line stuck (issue 17); with `fullWidth: false` it now resizes the table (issue 3).
+- Error on "Insert column right" (issue 9).
+- Column tool and selection lines not following when the editor scrolls (issue 10).
+- Lists inside a cell breaking the table (issue 13); lists are now supported in cells.
+- Pasted Outlook and Word tables losing their column widths (issue 2).
+- No way to set the default column width or keep tables at pixel width (issue 12).
+- Toolbar grid picker for inserting tables (issue 8).
+- Docs: Quill 2 requirement and `react-quill-new` (issue 1), the UMD global name (issue 5), getting HTML with `quill.getSemanticHTML()` (issue 11).
+
+Issue numbers above are on the original seehar/quill-better-table-plus repository.
+
+### Upgrading
+- Change the package name in your imports from `quill-better-table-plus` to `@jimmiephlink/quill-better-table-plus`.
+- Default behaviour is unchanged: tables still span the editor unless you set `fullWidth: false`.
+- Load the updated `quill-better-table-plus.css`. It now draws list bullets and numbers in cells and styles the toolbar picker.
+
+**Full changes**: pull requests #1 to #15 in this repository.
+
 ## [0.1.8] - 2025-02-06
 
 ### Fixed
