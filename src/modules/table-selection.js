@@ -43,55 +43,143 @@ export default class TableSelection {
 
   mouseDownHandler(e) {
     if (e.button !== 0 || !e.target.closest(".quill-better-table")) return
-    this.quill.root.addEventListener('mousemove', mouseMoveHandler, false)
-    this.quill.root.addEventListener('mouseup', mouseUpHandler, false)
-
-    const self = this
     const startTd = e.target.closest('td[data-row]')
-    const startTdRect = getRelativeRect(
-      startTd.getBoundingClientRect(),
-      this.quill.root.parentNode
-    )
+    if (!startTd || !this.table.contains(startTd)) return
+
+    // a previous drag may not have seen its mouseup (e.g. released outside
+    // the window); make sure its listeners are gone before starting again
+    this.stopDragging()
+
+    // measure every cell once per drag instead of on every mousemove
+    this.dragCellRects = this.measureCells()
+    const startTdRect = this.findCellRect(startTd)
     this.dragging = true
+    this.dragStartTd = startTd
+    this.dragStartRect = startTdRect
+    this.dragLastEndTd = startTd
+    this.dragPendingEndTd = null
+    this.dragFrame = null
+
     this.boundary = computeBoundaryFromRects(startTdRect, startTdRect)
-    this.correctBoundary()
-    this.selectedTds = this.computeSelectedTds()
+    this.correctBoundary(this.dragCellRects)
+    this.selectedTds = this.computeSelectedTds(this.dragCellRects)
     this.repositionHelpLines()
 
-    function mouseMoveHandler(e) {
-      if (e.button !== 0 || !e.target.closest(".quill-better-table")) return
-      const endTd = e.target.closest('td[data-row]')
-      const endTdRect = getRelativeRect(
-        endTd.getBoundingClientRect(),
-        self.quill.root.parentNode
-      )
-      self.boundary = computeBoundaryFromRects(startTdRect, endTdRect)
-      self.correctBoundary()
-      self.selectedTds = self.computeSelectedTds()
-      self.repositionHelpLines()
+    this.dragMoveHandler = this.dragMove.bind(this)
+    this.dragEndHandler = this.dragEnd.bind(this)
+    this.dragScrollHandler = this.dragScroll.bind(this)
+    // listen on document so a mouseup outside the editor still ends the drag
+    document.addEventListener('mousemove', this.dragMoveHandler, false)
+    document.addEventListener('mouseup', this.dragEndHandler, false)
+    // cached rects go stale if anything scrolls while dragging
+    document.addEventListener('scroll', this.dragScrollHandler, true)
+  }
 
-      // avoid select text in multiple table-cell
-      if (startTd !== endTd) {
-        self.quill.blur()
-      }
-    }
+  dragMove(e) {
+    if (!this.dragging) return
+    const endTd = e.target && e.target.closest &&
+      e.target.closest('td[data-row]')
+    // ignore borders, colgroup, other tables and anything outside the table
+    if (!endTd || !this.table.contains(endTd)) return
+    // nothing to do while the pointer stays inside the same cell
+    if (endTd === this.dragLastEndTd && this.dragPendingEndTd === null) return
 
-    function mouseUpHandler(e) {
-      self.quill.root.removeEventListener('mousemove', mouseMoveHandler, false)
-      self.quill.root.removeEventListener('mouseup', mouseUpHandler, false)
-      self.dragging = false
+    this.dragPendingEndTd = endTd
+    if (this.dragFrame === null) {
+      this.dragFrame = requestAnimationFrame(() => {
+        this.dragFrame = null
+        this.flushDragUpdate()
+      })
     }
   }
 
-  correctBoundary() {
-    const tableContainer = Quill.find(this.table)
-    const tableCells = tableContainer.descendants(TableCell)
+  flushDragUpdate() {
+    const endTd = this.dragPendingEndTd
+    this.dragPendingEndTd = null
+    if (!endTd || endTd === this.dragLastEndTd) return
+    this.dragLastEndTd = endTd
 
-    tableCells.forEach(tableCell => {
-      let { x, y, width, height } = getRelativeRect(
+    if (!this.dragCellRects) {
+      this.dragCellRects = this.measureCells()
+      this.dragStartRect = this.findCellRect(this.dragStartTd)
+    }
+    const endTdRect = this.findCellRect(endTd)
+    this.boundary = computeBoundaryFromRects(this.dragStartRect, endTdRect)
+    this.correctBoundary(this.dragCellRects)
+    this.selectedTds = this.computeSelectedTds(this.dragCellRects)
+    this.repositionHelpLines()
+
+    // avoid select text in multiple table-cell
+    if (this.dragStartTd !== endTd) {
+      this.quill.blur()
+    }
+  }
+
+  dragEnd() {
+    if (this.dragFrame !== null) {
+      cancelAnimationFrame(this.dragFrame)
+      this.dragFrame = null
+      // apply the last hovered cell so the final selection is not one frame behind
+      this.flushDragUpdate()
+    }
+    this.stopDragging()
+  }
+
+  dragScroll() {
+    // re-measure lazily on the next selection change
+    this.dragCellRects = null
+  }
+
+  stopDragging() {
+    if (this.dragFrame != null) {
+      cancelAnimationFrame(this.dragFrame)
+    }
+    if (this.dragMoveHandler) {
+      document.removeEventListener('mousemove', this.dragMoveHandler, false)
+      document.removeEventListener('mouseup', this.dragEndHandler, false)
+      document.removeEventListener('scroll', this.dragScrollHandler, true)
+    }
+    this.dragMoveHandler = null
+    this.dragEndHandler = null
+    this.dragScrollHandler = null
+    this.dragFrame = null
+    this.dragPendingEndTd = null
+    this.dragLastEndTd = null
+    this.dragStartTd = null
+    this.dragStartRect = null
+    this.dragCellRects = null
+    this.dragging = false
+  }
+
+  // read the rect of every cell, relative to the editor container, reading
+  // the container rect only once
+  measureCells() {
+    const container = this.quill.root.parentNode
+    const containerRect = container.getBoundingClientRect()
+    const tableContainer = Quill.find(this.table)
+    return tableContainer.descendants(TableCell).map(tableCell => ({
+      cell: tableCell,
+      rect: getRelativeRect(
         tableCell.domNode.getBoundingClientRect(),
-        this.quill.root.parentNode
-      )
+        container,
+        containerRect
+      ),
+    }))
+  }
+
+  findCellRect(td) {
+    const cached = this.dragCellRects &&
+      this.dragCellRects.find(item => item.cell.domNode === td)
+    if (cached) return cached.rect
+    return getRelativeRect(
+      td.getBoundingClientRect(),
+      this.quill.root.parentNode
+    )
+  }
+
+  correctBoundary(cellRects = this.measureCells()) {
+    cellRects.forEach(({ rect }) => {
+      let { x, y, width, height } = rect
       let isCellIntersected = (
         (x + ERROR_LIMIT >= this.boundary.x && x + ERROR_LIMIT <= this.boundary.x1) ||
         (x - ERROR_LIMIT + width >= this.boundary.x && x - ERROR_LIMIT + width <= this.boundary.x1)
@@ -105,15 +193,9 @@ export default class TableSelection {
     })
   }
 
-  computeSelectedTds() {
-    const tableContainer = Quill.find(this.table)
-    const tableCells = tableContainer.descendants(TableCell)
-
-    return tableCells.reduce((selectedCells, tableCell) => {
-      let { x, y, width, height } = getRelativeRect(
-        tableCell.domNode.getBoundingClientRect(),
-        this.quill.root.parentNode
-      )
+  computeSelectedTds(cellRects = this.measureCells()) {
+    return cellRects.reduce((selectedCells, { cell, rect }) => {
+      let { x, y, width, height } = rect
       let isCellIncluded = (
         x + ERROR_LIMIT >= this.boundary.x &&
         x - ERROR_LIMIT + width <= this.boundary.x1
@@ -123,7 +205,7 @@ export default class TableSelection {
       )
 
       if (isCellIncluded) {
-        selectedCells.push(tableCell)
+        selectedCells.push(cell)
       }
 
       return selectedCells
@@ -181,6 +263,8 @@ export default class TableSelection {
   }
 
   destroy() {
+    this.stopDragging()
+
     LINE_POSITIONS.forEach(direction => {
       this[direction].remove()
       this[direction] = null
@@ -200,8 +284,9 @@ export default class TableSelection {
       getRelativeRect(startRect, this.quill.root.parentNode),
       getRelativeRect(endRect, this.quill.root.parentNode)
     )
-    this.correctBoundary()
-    this.selectedTds = this.computeSelectedTds()
+    const cellRects = this.measureCells()
+    this.correctBoundary(cellRects)
+    this.selectedTds = this.computeSelectedTds(cellRects)
     this.repositionHelpLines()
   }
 

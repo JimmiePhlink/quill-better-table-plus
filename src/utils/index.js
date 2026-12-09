@@ -10,10 +10,12 @@ export function css(domNode, rules) {
  * getRelativeRect
  * @param  {Object} targetRect  rect data for target element
  * @param  {Element} container  container element
+ * @param  {Object} [containerRect]  precomputed container.getBoundingClientRect(),
+ *                                   pass it when measuring many targets in a row
  * @return {Object}             an object with rect data
  */
-export function getRelativeRect(targetRect, container) {
-  let containerRect = container.getBoundingClientRect()
+export function getRelativeRect(targetRect, container, containerRect) {
+  containerRect = containerRect || container.getBoundingClientRect()
 
   return {
     x: targetRect.x - containerRect.x - container.scrollLeft,
