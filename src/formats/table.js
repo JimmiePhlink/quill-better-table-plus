@@ -11,6 +11,36 @@ const COL_ATTRIBUTES = ["width"]
 const COL_DEFAULT = {
   width: 100,
 }
+
+// Table options are set per editor by the module (see setTableOptions) and
+// kept on that editor's scroll blot, so editors on one page can differ.
+const TABLE_OPTIONS_KEY = "__qlbtTableOptions"
+const TABLE_OPTIONS_DEFAULT = {
+  defaultColumnWidth: COL_DEFAULT.width,
+  fullWidth: true,
+}
+
+function normalizeColumnWidth(width) {
+  const value = parseFloat(width)
+  return isFinite(value) && value > 0 ? value : COL_DEFAULT.width
+}
+
+function setTableOptions(scroll, options = {}) {
+  if (!scroll) return
+  scroll[TABLE_OPTIONS_KEY] = {
+    defaultColumnWidth: normalizeColumnWidth(
+      options.defaultColumnWidth != null
+        ? options.defaultColumnWidth
+        : TABLE_OPTIONS_DEFAULT.defaultColumnWidth
+    ),
+    fullWidth: options.fullWidth !== false,
+  }
+}
+
+function getTableOptions(scroll) {
+  return (scroll && scroll[TABLE_OPTIONS_KEY]) || TABLE_OPTIONS_DEFAULT
+}
+
 const CELL_IDENTITY_KEYS = ["row", "cell"]
 const CELL_ATTRIBUTES = ["rowspan", "colspan"]
 const CELL_DEFAULT = {
@@ -390,6 +420,9 @@ class TableContainer extends Container {
   }
 
   updateTableWidth() {
+    // fullWidth: false keeps the column widths in pixels, and the table is as
+    // wide as its columns instead of the editor.
+    if (!getTableOptions(this.scroll).fullWidth) return this.updateFixedTableWidth()
     setTimeout(() => {
       const colGroup = this.colGroup()
       if (!colGroup) return
@@ -404,6 +437,27 @@ class TableContainer extends Container {
         return null
       })
       // this.domNode.style.width = `100%`
+    }, 0)
+  }
+
+  // Quill's own CSS gives every table `width: 100%`, so a table with pixel
+  // columns needs an explicit width. Left to the stylesheet if any column
+  // is in % (pasted or saved in full-width mode).
+  updateFixedTableWidth() {
+    setTimeout(() => {
+      const colGroup = this.colGroup()
+      if (!(colGroup instanceof TableColGroup) || !this.domNode.isConnected) return
+      let tableWidth = 0
+      let allPixels = colGroup.children.length > 0
+      colGroup.children.forEach(col => {
+        const width = col.domNode.getAttribute('width') || ''
+        if (/%$/.test(width) || !(parseFloat(width) > 0)) {
+          allPixels = false
+        } else {
+          tableWidth += parseFloat(width)
+        }
+      })
+      this.domNode.style.width = allPixels ? `${tableWidth}px` : ''
     }, 0)
   }
 
@@ -672,7 +726,9 @@ class TableContainer extends Container {
     })
 
     // insert new tableCol
-    const tableCol = this.scroll.create(TableCol.blotName, true)
+    const tableCol = this.scroll.create(TableCol.blotName, {
+      width: getTableOptions(this.scroll).defaultColumnWidth,
+    })
     let colRef = isRight ? tableCols[colIndex].next : tableCols[colIndex]
     if (colRef) {
       tableColGroup.insertBefore(tableCol, colRef)
@@ -939,6 +995,8 @@ function cellId() {
 }
 
 export {
+  getTableOptions,
+  setTableOptions,
   // blots
   TableCol,
   TableColGroup,

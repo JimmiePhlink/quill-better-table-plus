@@ -18,7 +18,20 @@
 
 ## 必要条件
 
-[quilljs](https://github.com/quilljs/quill) v2.0.0-dev.3
+[Quill](https://github.com/quilljs/quill) 2.x（已用 2.0.3 测试）。不支持 Quill 1.x。
+
+### React
+
+`react-quill` 2.x 内置的是 Quill **1.3.7**，因此无法使用本模块，创建编辑器时会报
+`TypeError: Cannot read properties of undefined (reading 'pop')`。请改用基于 Quill 2 的
+[`react-quill-new`](https://www.npmjs.com/package/react-quill-new)，并在它导出的 `Quill` 上注册本模块：
+
+```javascript
+import ReactQuill, { Quill } from 'react-quill-new'
+import QuillBetterTablePlus from 'quill-better-table-plus'
+
+Quill.register({ 'modules/better-table-plus': QuillBetterTablePlus }, true)
+```
 
 ## 在线 Demo
 
@@ -38,13 +51,34 @@ npm install quill-better-table-plus
 
 ```html
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/quill/2.0.0-dev.3/quill.min.js" type="text/javascript"></script>
+<script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js" type="text/javascript"></script>
 ```
 
 ```html
 
-<link href="https://cdnjs.cloudflare.com/ajax/libs/quill/2.0.0-dev.3/quill.snow.min.css" rel="stylesheet">
-<link href="https://unpkg.com/quill-better-table-plus@0.1.3/dist/quill-better-table-plus.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet">
+<link href="https://unpkg.com/quill-better-table-plus/dist/quill-better-table-plus.css" rel="stylesheet">
+```
+
+## 纯 JavaScript（script 标签）
+
+不需要打包工具。UMD 构建会定义全局变量 `quillBetterTablePlus`（首字母小写）。
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+<script src="https://unpkg.com/quill-better-table-plus/dist/quill-better-table-plus.js"></script>
+<script>
+  Quill.register({ 'modules/better-table-plus': quillBetterTablePlus }, true)
+
+  const quill = new Quill('#editor-wrapper', {
+    theme: 'snow',
+    modules: {
+      table: false,
+      'better-table-plus': { operationMenu: {} },
+      keyboard: { bindings: quillBetterTablePlus.keyboardBindings }
+    }
+  })
+</script>
 ```
 
 ## ES6
@@ -83,6 +117,23 @@ window.onload = () => {
   }
 }
 ```
+
+## 配置项
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `operationMenu` | `{}` | 右键菜单，至少传 `{}`。 |
+| `defaultColumnWidth` | `100` | 新列的宽度（像素）：`insertTable`、插入列，以及单元格没有宽度的粘贴表格。 |
+| `fullWidth` | `true` | `true`：列宽以百分比保存，表格铺满编辑器。`false`：列保持像素宽度，表格宽度等于各列之和。 |
+
+## 粘贴表格
+
+从 Word、Outlook、Excel 或网页粘贴的表格会保留列宽：优先读取 `<col>`，没有时读取单元格的 `width` 样式或属性。
+
+## 获取 HTML
+
+表格在 Delta 中以行格式（`table-col`、`table-cell-line`）保存，`quill-delta-to-html` 等通用渲染器无法识别。
+请使用 `quill.getSemanticHTML()` 获取包含表格的 HTML。
 
 # 未来功能
 

@@ -20,14 +20,15 @@ export default class TableColumnTool {
 
     this.domNode = document.createElement('div')
     this.domNode.classList.add('qlbt-col-tool')
-    this.updateToolCells()
-    parent.appendChild(this.domNode)
     css(this.domNode, {
       width: `${tableViewRect.width}px`,
       height: `${COL_TOOL_HEIGHT}px`,
       left: `${tableViewRect.left - containerRect.left + parent.scrollLeft}px`,
       top: `${tableViewRect.top - containerRect.top + parent.scrollTop - COL_TOOL_HEIGHT - 5}px`,
     })
+    // the tool cells are sized in % of this width, so set it first
+    this.updateToolCells()
+    parent.appendChild(this.domNode)
   }
 
   createToolCell(isClassName = true) {
@@ -49,7 +50,11 @@ export default class TableColumnTool {
     const CellsInFirstRow = tableContainer.children.tail.children.head.children
     const tableCols = tableContainer.colGroup().children
 
-    const tableWidth = tableContainer.children.tail.domNode.clientWidth
+    // Tool cell widths are % of the tool, which spans the table's wrapper.
+    // A table narrower or wider than its wrapper (fullWidth: false) still
+    // gets tool cells that line up with its columns.
+    const tableWidth = parseFloat(this.domNode.style.width) ||
+      tableContainer.children.tail.domNode.clientWidth
 
     const cellsNumber = computeCellsNumber(CellsInFirstRow)
     let existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'))
