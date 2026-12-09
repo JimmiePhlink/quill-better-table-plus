@@ -45,6 +45,7 @@ class BetterTablePlus extends Module {
   constructor(quill, options) {
     super(quill, options);
     this.handleRootScroll = this.handleRootScroll.bind(this)
+    this.handleWrapperScroll = this.handleWrapperScroll.bind(this)
 
     // defaultColumnWidth / fullWidth, read by the table blots and matchers
     setTableOptions(quill.scroll, options)
@@ -154,16 +155,13 @@ class BetterTablePlus extends Module {
       },
       { collapsed: true },
       function (range, context) {
-        if (range.index === 0 || this.quill.getLength() <= 1) return true;
-        const [line] = this.quill.getLine(range.index);
-        if (context.offset === 0) {
-          const [prev] = this.quill.getLine(range.index - 1);
-          if (prev != null) {
-            if (prev.statics.blotName === 'table-cell-line' &&
-              line.statics.blotName !== 'table-cell-line') return false;
-          }
-        }
-        return true
+        // Only the start of a line can merge into a table cell above it.
+        // Quill already passes the current line, so look up only the previous.
+        if (context.offset !== 0 || range.index === 0) return true;
+        const line = context.line
+        if (line && line.statics.blotName === 'table-cell-line') return true;
+        const [prev] = this.quill.getLine(range.index - 1);
+        return !(prev != null && prev.statics.blotName === 'table-cell-line')
       })
     // since only one matched bindings callback will excute.
     // expected my binding callback excute first
@@ -359,6 +357,26 @@ class BetterTablePlus extends Module {
     this.tableSelection = new TableSelection(table, quill, options)
     this.rootScroll = { left: quill.root.scrollLeft, top: quill.root.scrollTop }
     this.quill.root.addEventListener('scroll', this.handleRootScroll, { passive: true })
+    // Only the shown table's wrapper needs a scroll listener; the other
+    // tables have no tools to move.
+    this.tableWrapper = table.parentNode
+    this.tableWrapper.addEventListener('scroll', this.handleWrapperScroll, { passive: true })
+  }
+
+  // The table's own horizontal scroll. The column tool follows at once (one
+  // cheap write); the selection lines are moved once per frame.
+  handleWrapperScroll(evt) {
+    if (this.columnTool) {
+      this.columnTool.domNode.scrollLeft = evt.target.scrollLeft
+    }
+    if (this.wrapperScrollFrame) return
+    this.wrapperScrollFrame = requestAnimationFrame(() => {
+      this.wrapperScrollFrame = null
+      const tableSelection = this.tableSelection
+      if (tableSelection && tableSelection.selectedTds.length > 0) {
+        tableSelection.repositionHelpLines()
+      }
+    })
   }
 
   // Keep the column tool and selection lines on the table while the editor
@@ -404,6 +422,14 @@ class BetterTablePlus extends Module {
 
   hideTableTools() {
     this.quill.root.removeEventListener('scroll', this.handleRootScroll, { passive: true })
+    if (this.tableWrapper) {
+      this.tableWrapper.removeEventListener('scroll', this.handleWrapperScroll, { passive: true })
+      this.tableWrapper = null
+    }
+    if (this.wrapperScrollFrame) {
+      cancelAnimationFrame(this.wrapperScrollFrame)
+      this.wrapperScrollFrame = null
+    }
     if (this.scrollFrame) {
       cancelAnimationFrame(this.scrollFrame)
       this.scrollFrame = null

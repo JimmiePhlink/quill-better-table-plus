@@ -15,9 +15,12 @@ export function clipToScrollArea(nodes, container) {
   const top = container.scrollTop > 0 ? rect.top + container.clientTop : -Infinity
   const bottom = rect.top + container.clientTop + container.clientHeight
 
-  nodes.forEach(node => {
+  // Read every rect before writing any style, so the writes don't force a
+  // layout per node.
+  const rects = nodes.map(node => node && node.getBoundingClientRect())
+  nodes.forEach((node, i) => {
     if (!node) return
-    const nodeRect = node.getBoundingClientRect()
+    const nodeRect = rects[i]
     if (nodeRect.width === 0 && nodeRect.height === 0) return
 
     const clipTop = Math.max(0, top - nodeRect.top)

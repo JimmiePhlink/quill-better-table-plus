@@ -248,6 +248,7 @@ export default class TableSelection {
     })
 
     clipToScrollArea(LINE_POSITIONS.map(direction => this[direction]), this.quill.root)
+    this.helpLinesShown = true
   }
 
   // based on selectedTds compute positions of help lines
@@ -294,6 +295,10 @@ export default class TableSelection {
   }
 
   clearSelection() {
+    // Runs on every text-change: nothing to hide or reset when no
+    // selection is shown, so skip the style writes on each keystroke.
+    if (!this.helpLinesShown && this.selectedTds.length === 0) return
+    this.helpLinesShown = false
     this.boundary = {}
     this.selectedTds = []
     LINE_POSITIONS.forEach(direction => {

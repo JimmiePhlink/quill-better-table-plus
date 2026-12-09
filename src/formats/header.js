@@ -1,5 +1,5 @@
 import Quill from "quill"
-import { CELL_ATTRIBUTES, CELL_IDENTITY_KEYS, TableCell, TableCellLine } from './table'
+import { CELL_ATTRIBUTES, CELL_IDENTITY_KEYS, CELL_LINE_KEYS, TableCell, TableCellLine } from './table'
 
 const Block = Quill.import("blots/block")
 
@@ -26,12 +26,12 @@ class Header extends Block {
     const formats = {}
     formats.value = this.tagName.indexOf(domNode.tagName) + 1
 
-    return CELL_ATTRIBUTES.concat(CELL_IDENTITY_KEYS).reduce((formats, attribute) => {
-      if (domNode.hasAttribute(`data-${attribute}`)) {
-        formats[attribute] = domNode.getAttribute(`data-${attribute}`) || undefined
-      }
-      return formats
-    }, formats)
+    for (let i = 0; i < CELL_LINE_KEYS.length; i += 1) {
+      const attribute = CELL_LINE_KEYS[i]
+      const value = domNode.getAttribute(`data-${attribute}`)
+      if (value !== null) formats[attribute] = value || undefined
+    }
+    return formats
   }
 
   format(name, value) {
