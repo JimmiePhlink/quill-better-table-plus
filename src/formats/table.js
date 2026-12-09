@@ -6,6 +6,7 @@ import { ERROR_LIMIT } from "src/contants";
 const Break = Quill.import("blots/break")
 const Block = Quill.import("blots/block")
 const Container = Quill.import("blots/container")
+const { Scope } = Quill.import("parchment")
 
 const COL_ATTRIBUTES = ["width"]
 const COL_DEFAULT = {
@@ -56,13 +57,32 @@ const CELL_IDENTITY_KEYS = ["row", "cell"]
 const CELL_ATTRIBUTES = ["rowspan", "colspan"]
 // Built once: formats()/format() run per cell line on every delta.
 const CELL_LINE_KEYS = CELL_ATTRIBUTES.concat(CELL_IDENTITY_KEYS)
-const CELL_LINE_FORMAT_KEYS = CELL_LINE_KEYS.concat(['cell-bg'])
+const CELL_LINE_FORMAT_KEYS = CELL_LINE_KEYS.concat(['cell-bg', 'list'])
 const CELL_DEFAULT = {
   rowspan: 1,
   colspan: 1,
 }
 // block formats a table cell line can't turn into (see TableCellLine.format)
-const BLOCKED_CELL_FORMATS = ["list", "blockquote", "code-block"]
+const BLOCKED_CELL_FORMATS = ["blockquote", "code-block"]
+
+// List types a table cell line can show. A cell line can't become Quill's
+// list item (that blot needs its own <ol> container, which splits the table),
+// so the cell line keeps the list type itself, in data-list, and the package
+// CSS draws the bullet or number. Checklists become bullets.
+const CELL_LIST_TYPES = { bullet: 'bullet', ordered: 'ordered', checked: 'bullet', unchecked: 'bullet' }
+
+function normalizeCellList(value) {
+  return (typeof value === 'string' && CELL_LIST_TYPES[value]) || undefined
+}
+
+// The list type of a line in a delta: a cell line carries it in its
+// 'table-cell-line' value, a line pasted from elsewhere as a 'list' attribute.
+function cellListOf(attributes) {
+  if (!attributes) return undefined
+  const cellLine = attributes['table-cell-line']
+  return normalizeCellList(attributes.list) ||
+    normalizeCellList(cellLine && typeof cellLine === 'object' ? cellLine.list : undefined)
+}
 
 // The cell id as the cell line/header formats() report it (missing or empty
 // is undefined), and the row id as TableCell.formats() reports it.
@@ -92,6 +112,9 @@ class TableCellLine extends Block {
       node.setAttribute('data-cell-bg', value['cell-bg'])
     }
 
+    const list = normalizeCellList(value.list)
+    if (list) node.setAttribute('data-list', list)
+
     return node
   }
 
@@ -118,9 +141,18 @@ class TableCellLine extends Block {
       } else {
         this.domNode.removeAttribute('data-cell-bg')
       }
+    } else if (name === 'list') {
+      // Quill's list item would replace the cell line and split the table in
+      // two (#13), so the cell line shows the list itself.
+      const list = normalizeCellList(value)
+      if (list) {
+        this.domNode.setAttribute('data-list', list)
+      } else {
+        this.domNode.removeAttribute('data-list')
+      }
     } else if (BLOCKED_CELL_FORMATS.indexOf(name) > -1) {
-      // Lists, blockquotes and code blocks are not allowed inside a table
-      // cell. Applying one replaced the cell line with a block that the cell
+      // Blockquotes and code blocks are not allowed inside a table cell.
+      // Applying one replaced the cell line with a block that the cell
       // can't hold, which split the table in two (#13). Ignore them here.
       return
     } else if (name === 'header') {
@@ -417,6 +449,11 @@ class TableCol extends Block {
   format(name, value) {
     if (COL_ATTRIBUTES.indexOf(name) > -1) {
       this.domNode.setAttribute(`${name}`, value || COL_DEFAULT[name])
+    } else if (name !== TableCol.blotName && this.scroll.query(name, Scope.BLOCK_BLOT)) {
+      // A selection over a whole table includes the column lines. Turning
+      // one into a list, heading or quote would drop the column from the
+      // table and leave the block in front of it (#13).
+      return
     } else {
       super.format(name, value)
     }
@@ -1025,6 +1062,9 @@ function cellId() {
 
 export {
   CELL_LINE_KEYS,
+  BLOCKED_CELL_FORMATS,
+  normalizeCellList,
+  cellListOf,
   getTableOptions,
   setTableOptions,
   setTableModule,

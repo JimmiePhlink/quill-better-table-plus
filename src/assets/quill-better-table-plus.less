@@ -42,6 +42,158 @@ table.quill-better-table {
   }
 }
 
+// Lists in table cells (#13). A cell line can't be Quill's list item, so it
+// keeps the list type in data-list and draws the marker itself. The rules
+// don't need .ql-editor, so saved HTML shows the lists wherever this CSS is
+// loaded. Numbering is per cell: the cell's first line creates the counters.
+@qlbt-list-counters: qlbt-list-0 qlbt-list-1 qlbt-list-2 qlbt-list-3 qlbt-list-4
+  qlbt-list-5 qlbt-list-6 qlbt-list-7 qlbt-list-8;
+// Quill's own list counters, which its CSS restarts on every <p>. The rules
+// below replace that rule for cell lines, so they restart them too.
+@quill-list-counters: list-0 list-1 list-2 list-3 list-4 list-5 list-6 list-7
+  list-8 list-9;
+
+p.qlbt-cell-line {
+  &:first-child {
+    counter-reset: @qlbt-list-counters;
+  }
+
+  // a line that is not a list item ends the lists above it
+  &:not([data-list]) {
+    counter-set: @qlbt-list-counters @quill-list-counters;
+  }
+
+  &[data-list] {
+    padding-left: 1.5em;
+  }
+
+  &[data-list]::before {
+    display: inline-block;
+    margin-left: -1.5em;
+    margin-right: 0.3em;
+    text-align: right;
+    white-space: nowrap;
+    width: 1.2em;
+  }
+
+  &[data-list=bullet]::before {
+    content: '\2022';
+  }
+}
+
+// Nested lists (Tab / indent): numbering per level, deeper levels restart
+// under each item, as in Quill's own lists.
+p.qlbt-cell-line[data-list] {
+  counter-set: qlbt-list-1 qlbt-list-2 qlbt-list-3 qlbt-list-4 qlbt-list-5 qlbt-list-6 qlbt-list-7 qlbt-list-8 @quill-list-counters;
+}
+p.qlbt-cell-line[data-list=ordered] {
+  counter-increment: qlbt-list-0;
+}
+p.qlbt-cell-line[data-list=ordered]::before {
+  content: counter(qlbt-list-0, decimal) '. ';
+}
+
+p.qlbt-cell-line[data-list].ql-indent-1 {
+  counter-set: qlbt-list-2 qlbt-list-3 qlbt-list-4 qlbt-list-5 qlbt-list-6 qlbt-list-7 qlbt-list-8 @quill-list-counters;
+}
+p.qlbt-cell-line[data-list].ql-indent-1:not(.ql-direction-rtl) {
+  padding-left: 4.5em;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-1 {
+  counter-increment: qlbt-list-1;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-1::before {
+  content: counter(qlbt-list-1, lower-alpha) '. ';
+}
+
+p.qlbt-cell-line[data-list].ql-indent-2 {
+  counter-set: qlbt-list-3 qlbt-list-4 qlbt-list-5 qlbt-list-6 qlbt-list-7 qlbt-list-8 @quill-list-counters;
+}
+p.qlbt-cell-line[data-list].ql-indent-2:not(.ql-direction-rtl) {
+  padding-left: 7.5em;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-2 {
+  counter-increment: qlbt-list-2;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-2::before {
+  content: counter(qlbt-list-2, lower-roman) '. ';
+}
+
+p.qlbt-cell-line[data-list].ql-indent-3 {
+  counter-set: qlbt-list-4 qlbt-list-5 qlbt-list-6 qlbt-list-7 qlbt-list-8 @quill-list-counters;
+}
+p.qlbt-cell-line[data-list].ql-indent-3:not(.ql-direction-rtl) {
+  padding-left: 10.5em;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-3 {
+  counter-increment: qlbt-list-3;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-3::before {
+  content: counter(qlbt-list-3, decimal) '. ';
+}
+
+p.qlbt-cell-line[data-list].ql-indent-4 {
+  counter-set: qlbt-list-5 qlbt-list-6 qlbt-list-7 qlbt-list-8 @quill-list-counters;
+}
+p.qlbt-cell-line[data-list].ql-indent-4:not(.ql-direction-rtl) {
+  padding-left: 13.5em;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-4 {
+  counter-increment: qlbt-list-4;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-4::before {
+  content: counter(qlbt-list-4, lower-alpha) '. ';
+}
+
+p.qlbt-cell-line[data-list].ql-indent-5 {
+  counter-set: qlbt-list-6 qlbt-list-7 qlbt-list-8 @quill-list-counters;
+}
+p.qlbt-cell-line[data-list].ql-indent-5:not(.ql-direction-rtl) {
+  padding-left: 16.5em;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-5 {
+  counter-increment: qlbt-list-5;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-5::before {
+  content: counter(qlbt-list-5, lower-roman) '. ';
+}
+
+p.qlbt-cell-line[data-list].ql-indent-6 {
+  counter-set: qlbt-list-7 qlbt-list-8 @quill-list-counters;
+}
+p.qlbt-cell-line[data-list].ql-indent-6:not(.ql-direction-rtl) {
+  padding-left: 19.5em;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-6 {
+  counter-increment: qlbt-list-6;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-6::before {
+  content: counter(qlbt-list-6, decimal) '. ';
+}
+
+p.qlbt-cell-line[data-list].ql-indent-7 {
+  counter-set: qlbt-list-8 @quill-list-counters;
+}
+p.qlbt-cell-line[data-list].ql-indent-7:not(.ql-direction-rtl) {
+  padding-left: 22.5em;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-7 {
+  counter-increment: qlbt-list-7;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-7::before {
+  content: counter(qlbt-list-7, lower-alpha) '. ';
+}
+
+p.qlbt-cell-line[data-list].ql-indent-8:not(.ql-direction-rtl) {
+  padding-left: 25.5em;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-8 {
+  counter-increment: qlbt-list-8;
+}
+p.qlbt-cell-line[data-list=ordered].ql-indent-8::before {
+  content: counter(qlbt-list-8, lower-roman) '. ';
+}
+
 .qlbt-operation-menu {
   background-color: #fff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .15);

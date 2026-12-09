@@ -1,5 +1,13 @@
 import Quill from "quill"
-import { CELL_ATTRIBUTES, CELL_IDENTITY_KEYS, CELL_LINE_KEYS, TableCell, TableCellLine } from './table'
+import {
+  BLOCKED_CELL_FORMATS,
+  CELL_ATTRIBUTES,
+  CELL_IDENTITY_KEYS,
+  CELL_LINE_KEYS,
+  normalizeCellList,
+  TableCell,
+  TableCellLine,
+} from './table'
 
 const Block = Quill.import("blots/block")
 
@@ -54,6 +62,15 @@ class Header extends Block {
           super.format(name, value)
         }
       }
+    } else if (row && name === 'list') {
+      // A heading in a cell turned into a list becomes a cell line with that
+      // list; Quill's list item would split the table.
+      const list = normalizeCellList(value)
+      if (list) {
+        this.replaceWith(TableCellLine.blotName, { row, cell, rowspan, colspan, list })
+      }
+    } else if (row && BLOCKED_CELL_FORMATS.indexOf(name) > -1) {
+      return
     } else {
       super.format(name, value)
     }

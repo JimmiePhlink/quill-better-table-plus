@@ -187,6 +187,21 @@ Tables pasted from Word, Outlook, Excel or web pages keep their column widths. W
 when those are missing (Word and Outlook), from the `width` style or attribute of the cells (`pt`, `px`, `cm`, `mm`,
 `in` and `%` are understood). Columns with no width use `defaultColumnWidth`.
 
+## Lists in table cells
+
+Bullet and numbered lists work inside cells: the toolbar list buttons, `quill.format('list', 'bullet' | 'ordered')`,
+typing `- ` or `1. `, Tab / Shift+Tab to nest, and pasting lists. Quill's own list item needs an `<ol>` around it,
+which a table cell can't hold, so a list line in a cell stays a cell line and keeps its list type in the
+`table-cell-line` value:
+
+```javascript
+{ insert: 'Item\n', attributes: { 'table-cell-line': { row: 'row-1', cell: 'cell-1', rowspan: '1', colspan: '1', list: 'bullet' } } }
+```
+
+`quill.getFormat()` still reports `list` for these lines. In HTML they are `<p class="qlbt-cell-line" data-list="bullet">`,
+and the bullets and numbers are drawn by `quill-better-table-plus.css`, so load that stylesheet wherever the HTML is
+shown. Checklists are not supported in cells and become bullets.
+
 ## Getting HTML
 
 Tables are stored in the Delta as line formats (`table-col`, `table-cell-line`), which generic Delta renderers such
