@@ -53,7 +53,9 @@
     "url": "https://github.com/JimmiePhlink/quill-better-table-plus/issues"
   },
   "homepage": "https://github.com/JimmiePhlink/quill-better-table-plus#readme",
-  "dependencies": {},
+  "peerDependencies": {
+    "quill": "^2.0.0"
+  },
   "engines": {
     "node": ">=14.0.0"
   },

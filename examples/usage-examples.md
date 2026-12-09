@@ -160,7 +160,7 @@ require('@jimmiephlink/quill-better-table-plus/dist/quill-better-table-plus.css'
 If you're still seeing "Module is not ESM" warnings, make sure you're using version 0.1.7 or higher:
 
 ```bash
-npm install @jimmiephlink/quill-better-table-plus@latest
+npm install github:JimmiePhlink/quill-better-table-plus#v0.2.0
 ```
 
 ### Node.js Version

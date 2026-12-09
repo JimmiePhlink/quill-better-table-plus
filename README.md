@@ -39,11 +39,16 @@ Quill.register({ 'modules/better-table-plus': QuillBetterTablePlus }, true)
 
 # Install
 
-You can install `@jimmiephlink/quill-better-table-plus` via npm:
+The package is installed straight from GitHub (it is not on the npm registry yet). Pin a release tag:
 
 ```shell
-npm install @jimmiephlink/quill-better-table-plus
+npm install quill github:JimmiePhlink/quill-better-table-plus#v0.2.0
 ```
+
+This adds `"@jimmiephlink/quill-better-table-plus": "github:JimmiePhlink/quill-better-table-plus#v0.2.0"` to your
+`package.json`, so you import it by its package name as in the examples below. The built files in `dist/` are committed,
+so nothing is built on install. Use `#master` instead of a tag for the latest unreleased code, and change the tag to
+upgrade. Yarn and pnpm accept the same `github:` specifier. Quill 2 is a peer dependency.
 
 ## Module Format Support
 
@@ -80,12 +85,13 @@ Import `Quill` and style dependencies
 ```html
 
 <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet">
-<link href="https://cdn.jsdelivr.net/gh/JimmiePhlink/quill-better-table-plus@master/dist/quill-better-table-plus.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/gh/JimmiePhlink/quill-better-table-plus@v0.2.0/dist/quill-better-table-plus.css" rel="stylesheet">
 ```
 
 ## Plain JavaScript (script tag)
 
-No bundler is needed. The UMD build defines the global `quillBetterTablePlus` (lowercase `q`); the
+No bundler is needed. The CDN links load the files committed in `dist/` at the `v0.2.0` tag through jsDelivr; use
+`@master` instead for the latest unreleased build. The UMD build defines the global `quillBetterTablePlus` (lowercase `q`); the
 `QuillBetterTablePlus` name in the other examples is only the name chosen in the `import`.
 
 ```html
@@ -93,7 +99,7 @@ No bundler is needed. The UMD build defines the global `quillBetterTablePlus` (l
 <button id="insert-table">Insert table</button>
 
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/JimmiePhlink/quill-better-table-plus@master/dist/quill-better-table-plus.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/JimmiePhlink/quill-better-table-plus@v0.2.0/dist/quill-better-table-plus.js"></script>
 <script>
   Quill.register({ 'modules/better-table-plus': quillBetterTablePlus }, true)
 
