@@ -50,39 +50,45 @@ export default class TableColumnTool {
     const CellsInFirstRow = tableContainer.children.tail.children.head.children
     const tableCols = tableContainer.colGroup().children
 
+    const cellsNumber = computeCellsNumber(CellsInFirstRow)
+    let existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'))
+    const totalCount = Math.max(cellsNumber, existCells.length)
+
+    // Pass 1 (reads only): measure the table and every column once, walking
+    // the colgroup linked list a single time instead of calling at(index) per
+    // column.
     // Tool cell widths are % of the tool, which spans the table's wrapper.
     // A table narrower or wider than its wrapper (fullWidth: false) still
     // gets tool cells that line up with its columns.
     const tableWidth = parseFloat(this.domNode.style.width) ||
       tableContainer.children.tail.domNode.clientWidth
+    const colWidths = []
+    tableCols.forEach(col => {
+      if (colWidths.length < totalCount) {
+        colWidths.push(col.domNode.clientWidth)
+      }
+    })
+    const widthRate = index => {
+      const colWidth = colWidths[index]
+      return `${(colWidth / tableWidth * 100).toFixed(2)}%`
+    }
 
-    const cellsNumber = computeCellsNumber(CellsInFirstRow)
-    let existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'))
-
-    const totalCount = Math.max(cellsNumber, existCells.length)
+    // Pass 2 (writes only): create, update or remove tool cells.
     for (let index = 0; index < totalCount; index++) {
-      let col = tableCols.at(index)
-      let colWidth = col && col.attributes.domNode.clientWidth
-      // if cell already exist
-      let toolCell = null
       if (!existCells[index]) {
-        toolCell = this.createToolCell(index + 1 !== totalCount)
+        const toolCell = this.createToolCell(index + 1 !== totalCount)
+        // set tool cell min-width
+        css(toolCell, {
+          'min-width': widthRate(index),
+        })
         this.domNode.appendChild(toolCell)
         this.addColCellHolderHandler(toolCell)
-        // set tool cell min-width
-        const colWidthRate = (colWidth / tableWidth * 100).toFixed(2)
-        css(toolCell, {
-          'min-width': `${colWidthRate}%`,
-        })
-      } else if (existCells[index] && index >= cellsNumber) {
+      } else if (index >= cellsNumber) {
         existCells[index].remove()
       } else {
-        toolCell = existCells[index]
-        const colWidthRate = (colWidth / tableWidth * 100).toFixed(2)
-
         // set tool cell min-width
-        css(toolCell, {
-          'min-width': `${colWidthRate}%`,
+        css(existCells[index], {
+          'min-width': widthRate(index),
         })
       }
     }

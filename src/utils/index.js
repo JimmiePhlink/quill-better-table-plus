@@ -8,21 +8,47 @@ export function css(domNode, rules) {
 
 /**
  * getRelativeRect
- * @param  {Object} targetRect  rect data for target element
- * @param  {Element} container  container element
- * @return {Object}             an object with rect data
+ * @param  {Object} targetRect     rect data for target element
+ * @param  {Element} container     container element
+ * @param  {Object} [containerRect] precomputed container.getBoundingClientRect(),
+ *                                  pass it when measuring many elements to avoid
+ *                                  re-reading the container rect each time
+ * @return {Object}                an object with rect data
  */
-export function getRelativeRect(targetRect, container) {
-  let containerRect = container.getBoundingClientRect()
+export function getRelativeRect(targetRect, container, containerRect) {
+  containerRect = containerRect || container.getBoundingClientRect()
+  const scrollLeft = container.scrollLeft
+  const scrollTop = container.scrollTop
 
   return {
-    x: targetRect.x - containerRect.x - container.scrollLeft,
-    y: targetRect.y - containerRect.y - container.scrollTop,
-    x1: targetRect.x - containerRect.x - container.scrollLeft + targetRect.width,
-    y1: targetRect.y - containerRect.y - container.scrollTop + targetRect.height,
+    x: targetRect.x - containerRect.x - scrollLeft,
+    y: targetRect.y - containerRect.y - scrollTop,
+    x1: targetRect.x - containerRect.x - scrollLeft + targetRect.width,
+    y1: targetRect.y - containerRect.y - scrollTop + targetRect.height,
     width: targetRect.width,
     height: targetRect.height,
   }
+}
+
+/**
+ * measureRelativeRects
+ *  Read the rects of many elements in one pass (no DOM writes in between),
+ *  reading the container rect only once.
+ * @param  {Array} items         items to measure
+ * @param  {Element} container   container element
+ * @param  {Function} getNode    maps an item to its DOM element
+ * @return {Map}                 item -> relative rect
+ */
+export function measureRelativeRects(items, container, getNode = item => item.domNode) {
+  const containerRect = container.getBoundingClientRect()
+  const rects = new Map()
+  items.forEach(item => {
+    rects.set(
+      item,
+      getRelativeRect(getNode(item).getBoundingClientRect(), container, containerRect)
+    )
+  })
+  return rects
 }
 
 /**
