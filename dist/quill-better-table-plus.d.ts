@@ -6,6 +6,8 @@ declare module 'quill-better-table-plus' {
     defaultColumnWidth?: number;
     /** true (default): columns are stored in % and tables span the editor. false: columns keep pixel widths and the table is as wide as its columns. */
     fullWidth?: boolean;
+    /** Grid picker on the toolbar's `better-table-plus` button. true = 8 x 8. Off by default. */
+    toolbarPicker?: boolean | { maxRows?: number; maxColumns?: number };
     operationMenu?: {
       items?: {
         insertColumnRight?: {
