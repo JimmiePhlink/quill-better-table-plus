@@ -196,6 +196,15 @@ const html = quill.getSemanticHTML()  // Quill 2: includes <table>, <colgroup> a
 To load it back, pass the HTML to `quill.clipboard.dangerouslyPasteHTML(html)` or save and restore the Delta from
 `quill.getContents()`.
 
+## Removing an editor
+
+Quill has no teardown hook for modules. If you remove an editor from the page (for example when a component
+unmounts), call the module's `destroy()` first so its listeners and table tools are released:
+
+```javascript
+quill.getModule('better-table-plus').destroy()
+```
+
 # Future Functions
 
 We plan to further enhance `quill-better-table-plus` by adding the following features in a future release:
