@@ -19,19 +19,14 @@
     "LICENSE"
   ],
   "scripts": {
-    "dev": "webpack-dev-server --config webpack.config.js --mode=development",
-    "build": "npm run build:esm && npm run build:cjs && npm run build:umd && npm run build:minimize && npm run post-build",
-    "build:esm": "webpack --config webpack.config.js --mode=production --env.format=esm",
-    "build:cjs": "webpack --config webpack.config.js --mode=production --env.format=cjs",
-    "build:umd": "webpack --config webpack.config.js --mode=production --env.format=umd",
-    "build:minimize": "webpack --config webpack.config.js --mode=production --env.minimize",
-    "post-build": "node scripts/post-build.cjs",
+    "dev": "vite",
+    "build": "node scripts/build.mjs",
     "test": "npm run test:cjs && npm run test:esm && npm run test:bundler",
     "test:cjs": "node test/cjs-test.js",
     "test:esm": "node test/esm-test.mjs",
     "test:bundler": "node test/bundler-compatibility.js",
     "lint": "eslint --fix --ext js,es6 src",
-    "build:site": "node scripts/build-site.cjs"
+    "build:site": "node scripts/build-site.mjs"
   },
   "repository": {
     "type": "git",
@@ -63,24 +58,10 @@
     "node": ">=14.0.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.4.3",
-    "@babel/preset-env": "^7.4.3",
     "babel-eslint": "^7.2.1",
-    "babel-loader": "^8.0.5",
-    "babel-plugin-istanbul": "^5.1.1",
-    "css-loader": "^2.1.1",
     "eslint": "^3.19.0",
-    "file-loader": "^3.0.1",
-    "html-loader": "^0.5.5",
-    "html-webpack-plugin": "^3.2.0",
     "less": "^4.2.0",
-    "less-loader": "^7.3.0",
-    "mini-css-extract-plugin": "^0.5.0",
     "quill": "^2.0.0-dev.3",
-    "style-loader": "^0.23.1",
-    "url-loader": "^1.1.2",
-    "webpack": "^4.29.6",
-    "webpack-cli": "^3.3.0",
-    "webpack-dev-server": "^3.2.1"
+    "vite": "^8.4.2"
   }
 }

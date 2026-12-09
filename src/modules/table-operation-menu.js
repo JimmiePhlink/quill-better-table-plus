@@ -2,15 +2,15 @@ import Quill from 'quill'
 import { css } from '../utils'
 
 // svg icons
-import operationIcon1 from '../assets/icons/icon_operation_1.svg'
-import operationIcon2 from '../assets/icons/icon_operation_2.svg'
-import operationIcon3 from '../assets/icons/icon_operation_3.svg'
-import operationIcon4 from '../assets/icons/icon_operation_4.svg'
-import operationIcon5 from '../assets/icons/icon_operation_5.svg'
-import operationIcon6 from '../assets/icons/icon_operation_6.svg'
-import operationIcon7 from '../assets/icons/icon_operation_7.svg'
-import operationIcon8 from '../assets/icons/icon_operation_8.svg'
-import operationIcon9 from '../assets/icons/icon_operation_9.svg'
+import operationIcon1 from '../assets/icons/icon_operation_1.svg?raw'
+import operationIcon2 from '../assets/icons/icon_operation_2.svg?raw'
+import operationIcon3 from '../assets/icons/icon_operation_3.svg?raw'
+import operationIcon4 from '../assets/icons/icon_operation_4.svg?raw'
+import operationIcon5 from '../assets/icons/icon_operation_5.svg?raw'
+import operationIcon6 from '../assets/icons/icon_operation_6.svg?raw'
+import operationIcon7 from '../assets/icons/icon_operation_7.svg?raw'
+import operationIcon8 from '../assets/icons/icon_operation_8.svg?raw'
+import operationIcon9 from '../assets/icons/icon_operation_9.svg?raw'
 import { getColToolCellIndexByBoundary, getColToolCellIndexesByBoundary } from "src/utils/table-util";
 import { ERROR_LIMIT } from "src/contants";
 

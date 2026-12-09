@@ -36,10 +36,11 @@ try {
   console.log('📦 UMD file size:', Math.round(umdContent.length / 1024), 'KB');
 
   // Check if it has UMD wrapper
-  if (umdContent.includes('(function webpackUniversalModuleDefinition')) {
-    console.log('✅ UMD wrapper found');
+  if (umdContent.includes('define.amd') && umdContent.includes('.quillBetterTablePlus = factory(')) {
+    console.log('✅ UMD wrapper with global quillBetterTablePlus found');
   } else {
-    console.log('⚠️  No UMD wrapper found');
+    console.error('❌ No UMD wrapper defining the global quillBetterTablePlus');
+    process.exit(1);
   }
 
   console.log('🎉 All CommonJS structure tests passed!');

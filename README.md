@@ -276,7 +276,26 @@ feedback and contributions.
 Feel free to contribute code and submit issues. If you find any bugs, or have suggestions for improvements, please
 create an issue or submit a pull request.
 
-> Developer note: Node.js version: `14.x` or higher recommended for development. The package supports Node.js 14.0.0+.
+## Building from source
+
+The build uses [Vite](https://vite.dev/) and needs **Node.js 20.19+ or 22.12+** (the published package itself still
+works in any environment that runs Quill 2). Install the dev dependencies first: a fresh clone has no `node_modules`,
+and every script below fails without them.
+
+```shell
+git clone https://github.com/JimmiePhlink/quill-better-table-plus.git
+cd quill-better-table-plus
+npm install
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run build` | Builds everything in `dist/`: `quill-better-table-plus.esm.js` (ES module), `.cjs` (CommonJS), `.js` (script tag, defines the global `quillBetterTablePlus`), `.min.js` and `quill-better-table-plus.css`. `dist/quill-better-table-plus.d.ts` is hand-written and left as it is. |
+| `npm test` | Checks the built files in `dist/`, so run `npm run build` first after changing `src/`. |
+| `npm run dev` | Starts a dev server with `demo/demo.html` running against `src/`, reloading on changes. |
+| `npm run build:site` | Builds the GitHub Pages demo from `src/` into `_site/`. |
+
+If a script says `vite: not found` or `Cannot find package 'vite'`, run `npm install`.
 
 # License
 
