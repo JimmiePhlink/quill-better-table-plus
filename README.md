@@ -35,7 +35,7 @@ Quill.register({ 'modules/better-table-plus': QuillBetterTablePlus }, true)
 
 ## Online Demo
 
-Open [`demo/demo.html`](demo/demo.html) in a browser for a local demo.
+[Live demo on GitHub Pages](https://jimmiephlink.github.io/quill-better-table-plus/): built from the latest `master`, with lists in cells, the toolbar picker and the `fullWidth` / `defaultColumnWidth` options. The page lives in `site/`; build it locally with `npm run build:site` (output in `_site/`).
 
 # Install
 
