@@ -20,6 +20,7 @@ import {
   TableViewWrapper,
 } from './formats/table';
 import { getSelectedColumnRange } from "src/utils/column-index";
+import { toCellLines } from "src/utils/cell-paste";
 
 const Module = Quill.import('core/module')
 const Delta = Quill.import('delta')
@@ -155,6 +156,34 @@ class BetterTablePlus extends Module {
     quill.clipboard.matchers = quill.clipboard.matchers.filter(matcher => {
       return matcher[0] !== 'tr'
     })
+
+    // Content pasted into a table cell becomes lines of that cell, so lists,
+    // quotes or several paragraphs don't split the table (#13). Quill passes
+    // the formats at the paste position to convert() only for user pastes.
+    const clipboard = quill.clipboard
+    const convert = clipboard.convert.bind(clipboard)
+    clipboard.convert = (data, formats = {}) => {
+      const cellLineFormat = formats[TableCellLine.blotName]
+      if (!cellLineFormat) return convert(data, formats)
+      const rest = Object.assign({}, formats)
+      delete rest[TableCellLine.blotName]
+      return toCellLines(convert(data, rest), cellLineFormat)
+    }
+    // dangerouslyPasteHTML(index, html) converts without formats, so handle
+    // a paste into a cell here too.
+    const dangerouslyPasteHTML = clipboard.dangerouslyPasteHTML.bind(clipboard)
+    clipboard.dangerouslyPasteHTML = (index, html, source) => {
+      if (typeof index === 'number') {
+        const cellLineFormat = quill.getFormat(index, 0)[TableCellLine.blotName]
+        if (cellLineFormat) {
+          const paste = toCellLines(convert({ html, text: '' }), cellLineFormat)
+          quill.updateContents(new Delta().retain(index).concat(paste), source || Quill.sources.API)
+          quill.setSelection(index + paste.length(), Quill.sources.SILENT)
+          return
+        }
+      }
+      dangerouslyPasteHTML(index, html, source)
+    }
   }
 
   getTable(range = this.quill.getSelection()) {
@@ -347,7 +376,15 @@ class BetterTablePlus extends Module {
   }
 }
 
+const defaultListAutofill = Quill.import('modules/keyboard').DEFAULTS.bindings['list autofill']
+
 BetterTablePlus.keyboardBindings = {
+  // Quill turns "- " / "1. " at the start of a line into a list. Lists are
+  // not allowed in table cells (#13), so keep the typed text there instead.
+  'list autofill': defaultListAutofill && Object.assign({}, defaultListAutofill, {
+    format: Object.assign({}, defaultListAutofill.format, { 'table-cell-line': false }),
+  }),
+
   'table-cell-line backspace': {
     key: 'Backspace',
     format: ['table-cell-line'],

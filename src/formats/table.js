@@ -17,6 +17,8 @@ const CELL_DEFAULT = {
   rowspan: 1,
   colspan: 1,
 }
+// block formats a table cell line can't turn into (see TableCellLine.format)
+const BLOCKED_CELL_FORMATS = ["list", "blockquote", "code-block"]
 
 class TableCellLine extends Block {
   static create(value) {
@@ -63,8 +65,15 @@ class TableCellLine extends Block {
       } else {
         this.domNode.removeAttribute('data-cell-bg')
       }
+    } else if (BLOCKED_CELL_FORMATS.indexOf(name) > -1) {
+      // Lists, blockquotes and code blocks are not allowed inside a table
+      // cell. Applying one replaced the cell line with a block that the cell
+      // can't hold, which split the table in two (#13). Ignore them here.
+      return
     } else if (name === 'header') {
-      if (!value) return;
+      // Only this package's Header blot keeps the cell identity; Quill's
+      // built-in header would split the table the same way as a list.
+      if (!value || this.scroll.query('header') !== Header) return;
       const { row, cell, rowspan, colspan } = TableCellLine.formats(this.domNode)
       super.format(name, {
         value,
