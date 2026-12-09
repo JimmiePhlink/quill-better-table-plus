@@ -1,4 +1,4 @@
-// Builds every file in dist/ except the hand-written .d.ts. Run: npm run build
+// Builds every file in dist/ except the hand-written .d.ts. Run: npm run build:dist
 import path from 'node:path'
 import { build } from 'vite'
 import { libConfig, root, NAME } from './vite-lib.mjs'

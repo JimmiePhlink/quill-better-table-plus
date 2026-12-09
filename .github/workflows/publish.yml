@@ -1,0 +1,44 @@
+# Publishes the package to GitHub Packages (npm.pkg.github.com) when a GitHub
+# release is published. The release tag must be v<version from package.json>.
+name: Publish to GitHub Packages
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://npm.pkg.github.com
+          scope: '@jimmiephlink'
+      - name: Check the tag matches package.json
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Release tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+      # The repo has no lockfile, so npm ci is not an option.
+      - run: npm install --no-audit --no-fund
+      - run: npm run build:dist
+      # GitHub installs use the committed dist/, so it must match what was just built.
+      - name: Check the committed dist/ is up to date
+        run: |
+          if ! git diff --quiet -- dist; then
+            git diff --stat -- dist
+            echo "::error::dist/ is out of date. Run npm run build:dist, commit dist/, and tag again."
+            exit 1
+          fi
+      - run: npm test
+      - run: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

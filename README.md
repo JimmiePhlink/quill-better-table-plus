@@ -39,16 +39,50 @@ Quill.register({ 'modules/better-table-plus': QuillBetterTablePlus }, true)
 
 # Install
 
-The package is installed straight from GitHub (it is not on the npm registry yet). Pin a release tag:
+The package is not on the public npm registry. Install it from GitHub Packages (needs a GitHub token), or straight
+from a GitHub release (no token). Quill 2 is a peer dependency, so npm 7+ installs it too.
 
-```shell
-npm install quill github:JimmiePhlink/quill-better-table-plus#v0.2.0
+## From GitHub Packages
+
+GitHub Packages asks every installer to sign in, even for public packages. Create a
+[personal access token (classic)](https://github.com/settings/tokens) with the `read:packages` scope, then add a
+`.npmrc` next to your project's `package.json`:
+
+```ini
+@jimmiephlink:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
 ```
 
-This adds `"@jimmiephlink/quill-better-table-plus": "github:JimmiePhlink/quill-better-table-plus#v0.2.0"` to your
-`package.json`, so you import it by its package name as in the examples below. The built files in `dist/` are committed,
-so nothing is built on install. Use `#master` instead of a tag for the latest unreleased code, and change the tag to
-upgrade. Yarn and pnpm accept the same `github:` specifier. Quill 2 is a peer dependency.
+Keep the token out of the file: set it in your shell (`export GITHUB_TOKEN=ghp_...`) or in your CI secrets. Then:
+
+```shell
+npm install @jimmiephlink/quill-better-table-plus
+```
+
+Upgrades work as usual (`npm update`, `npm install @jimmiephlink/quill-better-table-plus@latest`). In GitHub Actions,
+the built-in `GITHUB_TOKEN` can read the package once the consuming repository is given access in the package's
+settings.
+
+## Straight from a GitHub release (no token)
+
+Install the source archive of a release tag:
+
+```shell
+npm install https://github.com/JimmiePhlink/quill-better-table-plus/archive/refs/tags/v0.2.0.tar.gz
+```
+
+The built files in `dist/` are committed, so nothing is built on install. Change the tag in the URL to upgrade. From
+the next release on, the shorter `npm install github:JimmiePhlink/quill-better-table-plus#vX.Y.Z` works too, and
+`#master` gives the latest unreleased code. (For `v0.2.0` itself the `github:` form fails with
+`EALLOWSCRIPTS: git dep preparation failed`; use the archive URL.)
+
+npm 12 refuses URL and git dependencies by default (`EALLOWREMOTE` / `EALLOWGIT`). Allow the ones in your own
+`package.json` with these lines in your project's `.npmrc`:
+
+```ini
+allow-remote=root
+allow-git=root
+```
 
 ## Module Format Support
 
@@ -296,10 +330,15 @@ npm install
 
 | Command | What it does |
 | --- | --- |
-| `npm run build` | Builds everything in `dist/`: `quill-better-table-plus.esm.js` (ES module), `.cjs` (CommonJS), `.js` (script tag, defines the global `quillBetterTablePlus`), `.min.js` and `quill-better-table-plus.css`. `dist/quill-better-table-plus.d.ts` is hand-written and left as it is. |
-| `npm test` | Checks the built files in `dist/`, so run `npm run build` first after changing `src/`. |
+| `npm run build:dist` | Builds everything in `dist/`: `quill-better-table-plus.esm.js` (ES module), `.cjs` (CommonJS), `.js` (script tag, defines the global `quillBetterTablePlus`), `.min.js` and `quill-better-table-plus.css`. `dist/quill-better-table-plus.d.ts` is hand-written and left as it is. |
+| `npm test` | Checks the built files in `dist/`, so run `npm run build:dist` first after changing `src/`. |
 | `npm run dev` | Starts a dev server with `demo/demo.html` running against `src/`, reloading on changes. |
 | `npm run build:site` | Builds the GitHub Pages demo from `src/` into `_site/`. |
+
+There is deliberately no script named `build` (or `prepare`, `install`, `postinstall`, `prepack`). npm treats any of
+them as a sign that a GitHub dependency must be built on install, and then runs a full `npm install` of this repo's
+dev dependencies inside the user's install. That is slow and fails under npm's `allowScripts` policy
+(`EALLOWSCRIPTS: git dep preparation failed`). Keep the build in `build:dist`, and commit `dist/` instead.
 
 If a script says `vite: not found` or `Cannot find package 'vite'`, run `npm install`.
 

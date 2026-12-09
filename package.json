@@ -20,7 +20,7 @@
   ],
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/build.mjs",
+    "build:dist": "node scripts/build.mjs",
     "test": "npm run test:cjs && npm run test:esm && npm run test:bundler",
     "test:cjs": "node test/cjs-test.js",
     "test:esm": "node test/esm-test.mjs",
@@ -47,7 +47,7 @@
   ],
   "license": "MIT",
   "publishConfig": {
-    "access": "public"
+    "registry": "https://npm.pkg.github.com"
   },
   "bugs": {
     "url": "https://github.com/JimmiePhlink/quill-better-table-plus/issues"
