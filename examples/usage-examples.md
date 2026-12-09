@@ -1,6 +1,6 @@
-# Usage Examples for @hbasanjideh/quill-better-table-plus
+# Usage Examples for @jimmiephlink/quill-better-table-plus
 
-This document provides examples of how to use `@hbasanjideh/quill-better-table-plus` with different module systems and bundlers.
+This document provides examples of how to use `@jimmiephlink/quill-better-table-plus` with different module systems and bundlers.
 
 ## ESM (ECMAScript Modules) - Recommended
 
@@ -8,7 +8,7 @@ This document provides examples of how to use `@hbasanjideh/quill-better-table-p
 
 ```javascript
 // Default import (recommended)
-import QuillBetterTablePlus from '@hbasanjideh/quill-better-table-plus';
+import QuillBetterTablePlus from '@jimmiephlink/quill-better-table-plus';
 import Quill from 'quill';
 
 // Register the module
@@ -41,7 +41,7 @@ const quill = new Quill('#editor', {
 
 ```javascript
 // Named import (also available)
-import { QuillBetterTablePlus } from '@hbasanjideh/quill-better-table-plus';
+import { QuillBetterTablePlus } from '@jimmiephlink/quill-better-table-plus';
 import Quill from 'quill';
 
 Quill.register('modules/better-table', QuillBetterTablePlus);
@@ -51,7 +51,7 @@ Quill.register('modules/better-table', QuillBetterTablePlus);
 
 ```javascript
 // CommonJS require
-const QuillBetterTablePlus = require('@hbasanjideh/quill-better-table-plus');
+const QuillBetterTablePlus = require('@jimmiephlink/quill-better-table-plus');
 const Quill = require('quill');
 
 Quill.register('modules/better-table', QuillBetterTablePlus);
@@ -78,13 +78,13 @@ const quill = new Quill('#editor', {
 <html>
 <head>
   <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
-  <link href="./node_modules/@hbasanjideh/quill-better-table-plus/dist/quill-better-table-plus.css" rel="stylesheet">
+  <link href="./node_modules/@jimmiephlink/quill-better-table-plus/dist/quill-better-table-plus.css" rel="stylesheet">
 </head>
 <body>
   <div id="editor"></div>
 
   <script src="https://cdn.quilljs.com/1.3.6/quill.min.js"></script>
-  <script src="./node_modules/@hbasanjideh/quill-better-table-plus/dist/quill-better-table-plus.min.js"></script>
+  <script src="./node_modules/@jimmiephlink/quill-better-table-plus/dist/quill-better-table-plus.min.js"></script>
   
   <script>
     // UMD usage
@@ -112,7 +112,7 @@ const quill = new Quill('#editor', {
 
 ```typescript
 // TypeScript with ESM
-import QuillBetterTablePlus from '@hbasanjideh/quill-better-table-plus';
+import QuillBetterTablePlus from '@jimmiephlink/quill-better-table-plus';
 import Quill from 'quill';
 
 // The package includes TypeScript declarations
@@ -140,17 +140,17 @@ Don't forget to import the CSS file:
 
 ```css
 /* In your CSS file */
-@import '@hbasanjideh/quill-better-table-plus/dist/quill-better-table-plus.css';
+@import '@jimmiephlink/quill-better-table-plus/dist/quill-better-table-plus.css';
 ```
 
 Or in JavaScript:
 
 ```javascript
 // ESM
-import '@hbasanjideh/quill-better-table-plus/dist/quill-better-table-plus.css';
+import '@jimmiephlink/quill-better-table-plus/dist/quill-better-table-plus.css';
 
 // CommonJS
-require('@hbasanjideh/quill-better-table-plus/dist/quill-better-table-plus.css');
+require('@jimmiephlink/quill-better-table-plus/dist/quill-better-table-plus.css');
 ```
 
 ## Troubleshooting
@@ -160,7 +160,7 @@ require('@hbasanjideh/quill-better-table-plus/dist/quill-better-table-plus.css')
 If you're still seeing "Module is not ESM" warnings, make sure you're using version 0.1.7 or higher:
 
 ```bash
-npm install @hbasanjideh/quill-better-table-plus@latest
+npm install @jimmiephlink/quill-better-table-plus@latest
 ```
 
 ### Node.js Version
