@@ -1,5 +1,6 @@
 import Quill from 'quill'
 import { _omit, convertToHex } from './index'
+import { getTableOptions } from '../formats/table'
 
 const Delta = Quill.import('delta')
 
@@ -193,8 +194,14 @@ export function matchTable(node, delta, scroll) {
   if (colsNumber === maxCellsNumber) {
     return delta
   } else {
-    for (let i = 0; i < maxCellsNumber - colsNumber; i++) {
-      newColDelta.insert('\n', { 'table-col': true })
+    // issue #2: tables from Word/Outlook have no <col> tags but carry their
+    //          widths on the cells, so read them instead of using the default
+    const colWidths = getColumnWidthsFromCells(node, maxCellsNumber)
+    const { defaultColumnWidth } = getTableOptions(scroll)
+    for (let i = colsNumber; i < maxCellsNumber; i++) {
+      newColDelta.insert('\n', {
+        'table-col': { width: colWidths[i] || defaultColumnWidth },
+      })
     }
 
     if (colsNumber === 0) return newColDelta.concat(delta)
@@ -213,4 +220,65 @@ export function matchTable(node, delta, scroll) {
       return finalDelta
     }, new Delta())
   }
+}
+
+const LENGTH_TO_PX = {
+  px: 1,
+  pt: 96 / 72,
+  pc: 16,
+  in: 96,
+  cm: 96 / 2.54,
+  mm: 96 / 25.4,
+}
+
+// "225.0pt" -> 300, "120" -> 120, "50%" -> "50%"; anything else -> null
+function parseLength(value) {
+  if (value == null) return null
+  const match = String(value).trim().match(/^(\d*\.?\d+)\s*(px|pt|pc|in|cm|mm|%)?$/i)
+  if (!match) return null
+  const number = parseFloat(match[1])
+  if (!(number > 0)) return null
+  const unit = (match[2] || 'px').toLowerCase()
+  if (unit === '%') return `${number}%`
+  return Math.round(number * LENGTH_TO_PX[unit])
+}
+
+// CSS width wins over the legacy width attribute, as in the browser
+function getCellWidth(cell) {
+  return parseLength(cell.style && cell.style.width) ||
+    parseLength(cell.getAttribute('width'))
+}
+
+function splitWidth(width, parts) {
+  if (width == null || parts <= 1) return width
+  return typeof width === 'string'
+    ? `${(parseFloat(width) / parts).toFixed(2)}%`
+    : Math.round(width / parts)
+}
+
+// Column widths of a pasted table, taken from its cells. Uses the first row
+// that has one unmerged cell per column; otherwise splits the widths of the
+// top row's merged cells evenly. Unknown widths are left undefined.
+function getColumnWidthsFromCells(table, columnsNumber) {
+  const rows = table.rows ? Array.from(table.rows) : Array.from(table.querySelectorAll('tr'))
+  const cellsOf = row => Array.from(row.children).filter(cell => {
+    return cell.tagName === 'TD' || cell.tagName === 'TH'
+  })
+
+  const simpleRow = rows.find(row => {
+    const cells = cellsOf(row)
+    return cells.length === columnsNumber &&
+      cells.every(cell => parseInt(cell.getAttribute('colspan') || 1, 10) === 1) &&
+      cells.some(cell => getCellWidth(cell) != null)
+  })
+  if (simpleRow) return cellsOf(simpleRow).map(getCellWidth)
+
+  const widths = []
+  if (rows.length === 0) return widths
+  cellsOf(rows[0]).forEach(cell => {
+    const colspan = parseInt(cell.getAttribute('colspan') || 1, 10) || 1
+    const width = splitWidth(getCellWidth(cell), colspan)
+    for (let i = 0; i < colspan; i++) widths.push(width)
+  })
+  return widths
 }

@@ -9,7 +9,9 @@ import { matchTable, matchTableCell, matchTableHeader } from './utils/node-match
 import { getEventComposedPath } from './utils/index'
 import {
   cellId,
+  getTableOptions,
   rowId,
+  setTableOptions,
   TableBody,
   TableCell,
   TableCellLine,
@@ -41,6 +43,9 @@ class BetterTablePlus extends Module {
 
   constructor(quill, options) {
     super(quill, options);
+
+    // defaultColumnWidth / fullWidth, read by the table blots and matchers
+    setTableOptions(quill.scroll, options)
 
     // handle click on quill-better-table
     this.quill.root.addEventListener('click', (evt) => {
@@ -199,8 +204,9 @@ class BetterTablePlus extends Module {
     let delta = new Delta().retain(range.index)
     delta.insert('\n')
     // insert table column
+    const { defaultColumnWidth } = getTableOptions(this.quill.scroll)
     delta = new Array(columns).fill('\n').reduce((memo, text) => {
-      memo.insert(text, { 'table-col': true })
+      memo.insert(text, { 'table-col': { width: defaultColumnWidth } })
       return memo
     }, delta)
     // insert table cell line with empty line

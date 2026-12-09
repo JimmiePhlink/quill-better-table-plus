@@ -23,7 +23,21 @@ environments and needs.
 
 ## requirement
 
-[quilljs](https://github.com/quilljs/quill) v2.0.0-dev.3
+[Quill](https://github.com/quilljs/quill) 2.x (tested with 2.0.3). Quill 1.x is not supported.
+
+### React
+
+`react-quill` 2.x bundles Quill **1.3.7**, so this module does not work with it: creating the editor fails with
+`TypeError: Cannot read properties of undefined (reading 'pop')`, because Quill 1 keys its keyboard bindings by key
+code. Use [`react-quill-new`](https://www.npmjs.com/package/react-quill-new), a maintained fork of `react-quill`
+built on Quill 2, and register the module on the `Quill` it exports:
+
+```javascript
+import ReactQuill, { Quill } from 'react-quill-new'
+import QuillBetterTablePlus from 'quill-better-table-plus'
+
+Quill.register({ 'modules/better-table-plus': QuillBetterTablePlus }, true)
+```
 
 ## Online Demo
 
@@ -68,13 +82,42 @@ Import `Quill` and style dependencies
 
 ```html
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/quill/2.0.0-dev.3/quill.min.js" type="text/javascript"></script>
+<script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js" type="text/javascript"></script>
 ```
 
 ```html
 
-<link href="https://cdnjs.cloudflare.com/ajax/libs/quill/2.0.0-dev.3/quill.snow.min.css" rel="stylesheet">
-<link href="https://unpkg.com/quill-better-table-plus@0.1.3/dist/quill-better-table-plus.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet">
+<link href="https://unpkg.com/quill-better-table-plus/dist/quill-better-table-plus.css" rel="stylesheet">
+```
+
+## Plain JavaScript (script tag)
+
+No bundler is needed. The UMD build defines the global `quillBetterTablePlus` (lowercase `q`); the
+`QuillBetterTablePlus` name in the other examples is only the name chosen in the `import`.
+
+```html
+<div id="editor-wrapper"></div>
+<button id="insert-table">Insert table</button>
+
+<script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+<script src="https://unpkg.com/quill-better-table-plus/dist/quill-better-table-plus.js"></script>
+<script>
+  Quill.register({ 'modules/better-table-plus': quillBetterTablePlus }, true)
+
+  const quill = new Quill('#editor-wrapper', {
+    theme: 'snow',
+    modules: {
+      table: false,
+      'better-table-plus': { operationMenu: {} },
+      keyboard: { bindings: quillBetterTablePlus.keyboardBindings }
+    }
+  })
+
+  document.querySelector('#insert-table').onclick = () => {
+    quill.getModule('better-table-plus').insertTable(3, 3)
+  }
+</script>
 ```
 
 ## ES6
@@ -113,6 +156,45 @@ window.onload = () => {
   }
 }
 ```
+
+## Options
+
+All options go in the `'better-table-plus'` module config.
+
+| Option | Default | Description |
+|---|---|---|
+| `operationMenu` | `{}` | Right-click menu. Pass at least `{}`; `items` renames or hides entries, `color` adds a cell background picker. |
+| `defaultColumnWidth` | `100` | Width in pixels of new columns: tables from `insertTable`, inserted columns, and pasted tables whose cells carry no width. |
+| `fullWidth` | `true` | `true`: column widths are stored as percentages and every table spans the editor. `false`: columns keep their pixel widths and the table is exactly as wide as its columns (it scrolls sideways when wider than the editor). |
+
+```javascript
+'better-table-plus': {
+  operationMenu: {},
+  defaultColumnWidth: 160,  // new columns start 160px wide
+  fullWidth: false          // keep pixel widths instead of stretching tables to the editor
+}
+```
+
+With the default `fullWidth: true`, `defaultColumnWidth` only sets how wide a new column is relative to the others,
+because the table is then scaled to the editor's width.
+
+## Pasting tables
+
+Tables pasted from Word, Outlook, Excel or web pages keep their column widths. Widths are read from `<col>` tags, or,
+when those are missing (Word and Outlook), from the `width` style or attribute of the cells (`pt`, `px`, `cm`, `mm`,
+`in` and `%` are understood). Columns with no width use `defaultColumnWidth`.
+
+## Getting HTML
+
+Tables are stored in the Delta as line formats (`table-col`, `table-cell-line`), which generic Delta renderers such
+as `quill-delta-to-html` do not know about and render as plain paragraphs. Use Quill's own HTML instead:
+
+```javascript
+const html = quill.getSemanticHTML()  // Quill 2: includes <table>, <colgroup> and <col width>
+```
+
+To load it back, pass the HTML to `quill.clipboard.dangerouslyPasteHTML(html)` or save and restore the Delta from
+`quill.getContents()`.
 
 # Future Functions
 
