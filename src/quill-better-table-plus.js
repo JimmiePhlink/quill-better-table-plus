@@ -70,7 +70,6 @@ class BetterTablePlus extends Module {
     // handle right click on quill-better-table
     this.quill.root.addEventListener('contextmenu', (evt) => {
       if (!this.table) return true
-      evt.preventDefault()
 
       // bugfix: evt.path is undefined in Safari, FF, Micro Edge
       const path = getEventComposedPath(evt)
@@ -94,6 +93,17 @@ class BetterTablePlus extends Module {
           node.getAttribute('data-row')
       })[0]
 
+      // Right click outside a table cell: keep the browser's own context menu
+      // and don't touch the table selection (cellNode would be undefined).
+      if (!tableNode || !cellNode) return
+      evt.preventDefault()
+
+      // Right click in a different table: move the table tools there first.
+      if (tableNode !== this.table) {
+        this.hideTableTools()
+        this.showTableTools(tableNode, quill, options)
+      }
+
       let isTargetCellSelected = this.tableSelection.selectedTds
         .map(tableCell => tableCell.domNode)
         .includes(cellNode)
@@ -109,23 +119,29 @@ class BetterTablePlus extends Module {
       if (this.tableOperationMenu)
         this.tableOperationMenu = this.tableOperationMenu.destroy()
 
-      if (tableNode) {
-        this.tableOperationMenu = new TableOperationMenu({
-          table: tableNode,
-          row: rowNode,
-          cell: cellNode,
-          left: evt.pageX,
-          top: evt.pageY,
-        }, quill, options.operationMenu)
-      }
+      this.tableOperationMenu = new TableOperationMenu({
+        table: tableNode,
+        row: rowNode,
+        cell: cellNode,
+        left: evt.pageX,
+        top: evt.pageY,
+      }, quill, options.operationMenu)
     }, false)
 
     // add keyboard binding：Backspace
     // prevent user hits backspace to delete table cell
-    const KeyBoard = quill.getModule('keyboard')
+    // Modifier keys are set to null so Shift/Ctrl/Alt/Meta + Backspace are
+    // guarded too; otherwise Quill's catch-all Backspace binding merges the
+    // line after the table into the last cell.
     quill.keyboard.addBinding(
-      { key: 'Backspace' },
-      {},
+      {
+        key: 'Backspace',
+        shiftKey: null,
+        ctrlKey: null,
+        altKey: null,
+        metaKey: null,
+      },
+      { collapsed: true },
       function (range, context) {
         if (range.index === 0 || this.quill.getLength() <= 1) return true;
         const [line] = this.quill.getLine(range.index);
@@ -140,9 +156,9 @@ class BetterTablePlus extends Module {
       })
     // since only one matched bindings callback will excute.
     // expected my binding callback excute first
-    // I changed the order of binding callbacks
-    let thisBinding = quill.keyboard.bindings.Backspace.pop()
-    quill.keyboard.bindings.Backspace.splice(0, 1, thisBinding)
+    // Move it to the front without dropping any existing Backspace binding.
+    const backspaceBindings = quill.keyboard.bindings.Backspace
+    backspaceBindings.unshift(backspaceBindings.pop())
 
     // add Matchers to match and render quill-better-table for initialization
     // or pasting
