@@ -19,8 +19,7 @@ import {
   TableRow,
   TableViewWrapper,
 } from './formats/table';
-import { getColToolCellIndexByBoundary, getColToolCellIndexesByBoundary } from "src/utils/table-util";
-import { ERROR_LIMIT } from "src/contants";
+import { getSelectedColumnRange } from "src/utils/column-index";
 
 const Module = Quill.import('core/module')
 const Delta = Quill.import('delta')
@@ -201,24 +200,21 @@ class BetterTablePlus extends Module {
   }
 
   tableInsertColumn(columnType) {
-
     const tableContainer = Quill.find(this.table)
     const tableSelection = this.tableSelection;
     const tableColumnTool = this.columnTool;
-    const columnToolCells = tableColumnTool.colToolCells();
+    const isRight = columnType === "right";
 
-    let colIndex = getColToolCellIndexByBoundary(
-      columnToolCells,
-      tableSelection.boundary,
-      (cellRect, boundary) => {
-        return Math.abs(cellRect.x + cellRect.width - boundary.x1) <= ERROR_LIMIT;
-      },
-      tableSelection.quill.root.parentNode
-    );
+    // Resolve the column from the table structure, not from column tool
+    // geometry, which drifts after inserts and made "insert right" throw (#9).
+    const range = getSelectedColumnRange(tableContainer, tableSelection.selectedTds);
+    if (range == null) return;
+    const colIndex = isRight ? range.end : range.start;
+
     const newColumn = tableContainer.insertColumn(
       tableSelection.boundary,
       colIndex,
-      columnType === "right",
+      isRight,
       tableSelection.quill.root.parentNode
     );
 
@@ -277,16 +273,11 @@ class BetterTablePlus extends Module {
     const tableContainer = Quill.find(this.table);
     const tableSelection = this.tableSelection;
     const tableColumnTool = this.columnTool;
-    const columnToolCells = tableColumnTool.colToolCells();
 
-    let colIndexes = getColToolCellIndexesByBoundary(
-      columnToolCells,
-      tableSelection.boundary,
-      (cellRect, boundary) => {
-        return cellRect.x + ERROR_LIMIT > boundary.x && cellRect.x + cellRect.width - ERROR_LIMIT < boundary.x1;
-      },
-      tableSelection.quill.root.parentNode
-    );
+    const range = getSelectedColumnRange(tableContainer, tableSelection.selectedTds);
+    if (range == null) return;
+    const colIndexes = [];
+    for (let i = range.start; i <= range.end; i += 1) colIndexes.push(i);
 
     let isDeleteTable = tableContainer.deleteColumns(
       tableSelection.boundary,
