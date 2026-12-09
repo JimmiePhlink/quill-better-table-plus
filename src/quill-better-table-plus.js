@@ -182,8 +182,17 @@ class BetterTablePlus extends Module {
       return matcher[0] !== 'tr'
     })
 
-    // Content pasted into a table cell becomes lines of that cell, so lists,
-    // quotes or several paragraphs don't split the table (#13). Quill passes
+    // A list in a table cell is kept in the cell line's value (see
+    // TableCellLine.format). Report it as 'list' as well, as Quill does for
+    // any other line, so the toolbar shows the list buttons as active and
+    // Quill's own list bindings (Enter on an empty item, Backspace at the
+    // start of one, Tab to indent) work in cells too.
+    const getFormat = quill.getFormat.bind(quill)
+    quill.getFormat = (...args) => withCellList(getFormat(...args))
+
+    // Content pasted into a table cell becomes lines of that cell, so quotes
+    // or several paragraphs don't split the table (#13), and pasted list
+    // items become list items of the cell. Quill passes
     // the formats at the paste position to convert() only for user pastes.
     const clipboard = quill.clipboard
     const convert = clipboard.convert.bind(clipboard)
@@ -451,15 +460,7 @@ class BetterTablePlus extends Module {
   }
 }
 
-const defaultListAutofill = Quill.import('modules/keyboard').DEFAULTS.bindings['list autofill']
-
 BetterTablePlus.keyboardBindings = {
-  // Quill turns "- " / "1. " at the start of a line into a list. Lists are
-  // not allowed in table cells (#13), so keep the typed text there instead.
-  'list autofill': defaultListAutofill && Object.assign({}, defaultListAutofill, {
-    format: Object.assign({}, defaultListAutofill.format, { 'table-cell-line': false }),
-  }),
-
   'table-cell-line backspace': {
     key: 'Backspace',
     format: ['table-cell-line'],
@@ -614,6 +615,21 @@ function makeTableArrowHandler(up) {
       return false;
     },
   };
+}
+
+// Adds 'list' to formats from quill.getFormat() for cell lines that are list
+// items. Like Quill's own combined formats, it is only set when every line
+// has a list, and is an array when the lines differ.
+function withCellList(formats) {
+  const cellLine = formats && formats[TableCellLine.blotName]
+  if (cellLine == null || formats.list != null) return formats
+  const lists = (Array.isArray(cellLine) ? cellLine : [cellLine]).map(value => {
+    return value && typeof value === 'object' ? value.list : undefined
+  })
+  if (lists.length === 0 || lists.some(list => !list)) return formats
+  const types = lists.filter((list, i) => lists.indexOf(list) === i)
+  formats.list = types.length === 1 ? types[0] : types
+  return formats
 }
 
 function isTableCell(blot) {

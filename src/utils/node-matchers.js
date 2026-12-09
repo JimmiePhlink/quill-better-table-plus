@@ -1,6 +1,15 @@
 import Quill from 'quill'
 import { _omit, convertToHex } from './index'
-import { getTableOptions } from '../formats/table'
+import { cellListOf, getTableOptions } from '../formats/table'
+
+// The 'table-cell-line' value of a pasted cell line. A list item in the cell
+// (a pasted <li>, or a copied cell line with data-list) keeps its list type
+// inside the value: a separate 'list' attribute would turn the line into
+// Quill's list item and split the table.
+function cellLineValue(attributes, value) {
+  const list = cellListOf(attributes)
+  return list ? Object.assign({}, value, { list }) : value
+}
 
 const Delta = Quill.import('delta')
 
@@ -79,8 +88,12 @@ export function matchTableCell(node, delta, scroll) {
       newDelta.insert(op.insert, Object.assign(
         {},
         Object.assign({}, { row: rowId }, op.attributes.table),
-        { 'table-cell-line': { row: rowId, cell: cellId, rowspan, colspan, 'cell-bg': cellBg } },
-        _omit(op.attributes, ['table'])
+        {
+          'table-cell-line': cellLineValue(op.attributes, {
+            row: rowId, cell: cellId, rowspan, colspan, 'cell-bg': cellBg,
+          }),
+        },
+        _omit(op.attributes, ['table', 'table-cell-line', 'list'])
       ))
     } else {
       // bugfix: remove background attr from the delta of table cell
@@ -143,7 +156,9 @@ export function matchTableHeader(node, delta, scroll) {
 
       lines.forEach(text => {
         text === '\n'
-          ? newDelta.insert('\n', { 'table-cell-line': { row: rowId, cell: cellId, rowspan, colspan } })
+          ? newDelta.insert('\n', {
+            'table-cell-line': cellLineValue(op.attributes, { row: rowId, cell: cellId, rowspan, colspan }),
+          })
           : newDelta.insert(text, op.attributes)
       })
     } else {
@@ -156,10 +171,9 @@ export function matchTableHeader(node, delta, scroll) {
   return delta.reduce((newDelta, op) => {
     if (op.insert && typeof op.insert === 'string' &&
       op.insert.startsWith('\n')) {
-      newDelta.insert(op.insert, Object.assign(
-        {},
-        { 'table-cell-line': { row: rowId, cell: cellId, rowspan, colspan } }
-      ))
+      newDelta.insert(op.insert, {
+        'table-cell-line': cellLineValue(op.attributes, { row: rowId, cell: cellId, rowspan, colspan }),
+      })
     } else {
       newDelta.insert(op.insert, Object.assign(
         {},
