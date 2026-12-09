@@ -68,13 +68,13 @@ settings.
 Install the source archive of a release tag:
 
 ```shell
-npm install https://github.com/JimmiePhlink/quill-better-table-plus/archive/refs/tags/v0.2.0.tar.gz
+npm install https://github.com/JimmiePhlink/quill-better-table-plus/archive/refs/tags/v0.3.0.tar.gz
 ```
 
-The built files in `dist/` are committed, so nothing is built on install. Change the tag in the URL to upgrade. From
-the next release on, the shorter `npm install github:JimmiePhlink/quill-better-table-plus#vX.Y.Z` works too, and
-`#master` gives the latest unreleased code. (For `v0.2.0` itself the `github:` form fails with
-`EALLOWSCRIPTS: git dep preparation failed`; use the archive URL.)
+The built files in `dist/` are committed, so nothing is built on install. Change the tag in the URL to upgrade. The
+shorter `npm install github:JimmiePhlink/quill-better-table-plus#v0.3.0` works too, and `#master` gives the latest
+unreleased code. (Tags before `v0.3.0` fail in the `github:` form with `EALLOWSCRIPTS: git dep preparation failed`;
+use their archive URL instead.)
 
 npm 12 refuses URL and git dependencies by default (`EALLOWREMOTE` / `EALLOWGIT`). Allow the ones in your own
 `package.json` with these lines in your project's `.npmrc`:
@@ -119,12 +119,12 @@ Import `Quill` and style dependencies
 ```html
 
 <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet">
-<link href="https://cdn.jsdelivr.net/gh/JimmiePhlink/quill-better-table-plus@v0.2.0/dist/quill-better-table-plus.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/gh/JimmiePhlink/quill-better-table-plus@v0.3.0/dist/quill-better-table-plus.css" rel="stylesheet">
 ```
 
 ## Plain JavaScript (script tag)
 
-No bundler is needed. The CDN links load the files committed in `dist/` at the `v0.2.0` tag through jsDelivr; use
+No bundler is needed. The CDN links load the files committed in `dist/` at the `v0.3.0` tag through jsDelivr; use
 `@master` instead for the latest unreleased build. The UMD build defines the global `quillBetterTablePlus` (lowercase `q`); the
 `QuillBetterTablePlus` name in the other examples is only the name chosen in the `import`.
 
@@ -133,7 +133,7 @@ No bundler is needed. The CDN links load the files committed in `dist/` at the `
 <button id="insert-table">Insert table</button>
 
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/JimmiePhlink/quill-better-table-plus@v0.2.0/dist/quill-better-table-plus.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/JimmiePhlink/quill-better-table-plus@v0.3.0/dist/quill-better-table-plus.js"></script>
 <script>
   Quill.register({ 'modules/better-table-plus': quillBetterTablePlus }, true)
 
