@@ -1,4 +1,4 @@
-declare module 'quill-better-table-plus' {
+declare module '@jimmiephlink/quill-better-table-plus' {
   import Quill from 'quill';
 
   interface TableOptions {
@@ -79,6 +79,6 @@ declare module 'quill-better-table-plus' {
 
 declare module 'quill' {
   interface QuillOptionsStatic {
-    'better-table'?: import('quill-better-table-plus').TableOptions;
+    'better-table'?: import('@jimmiephlink/quill-better-table-plus').TableOptions;
   }
 }
