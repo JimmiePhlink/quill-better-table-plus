@@ -1,5 +1,6 @@
 import Quill from 'quill'
 import { css } from '../utils'
+import { clipToScrollArea } from '../utils/viewport'
 import { CELL_MIN_WIDTH, COL_TOOL_CELL_HEIGHT, COL_TOOL_HEIGHT, PRIMARY_COLOR } from "src/contants";
 
 export default class TableColumnTool {
@@ -15,19 +16,28 @@ export default class TableColumnTool {
 
   initColTool() {
     const parent = this.quill.root.parentNode
-    const containerRect = parent.getBoundingClientRect()
-    const tableViewRect = this.table.parentNode.getBoundingClientRect()
 
     this.domNode = document.createElement('div')
     this.domNode.classList.add('qlbt-col-tool')
     this.updateToolCells()
     parent.appendChild(this.domNode)
+    this.updatePosition()
+  }
+
+  // Place the tool just above the table. Called again when the editor
+  // scrolls, so the tool follows the table (#10).
+  updatePosition() {
+    const parent = this.quill.root.parentNode
+    const containerRect = parent.getBoundingClientRect()
+    const tableViewRect = this.table.parentNode.getBoundingClientRect()
+
     css(this.domNode, {
       width: `${tableViewRect.width}px`,
       height: `${COL_TOOL_HEIGHT}px`,
       left: `${tableViewRect.left - containerRect.left + parent.scrollLeft}px`,
       top: `${tableViewRect.top - containerRect.top + parent.scrollTop - COL_TOOL_HEIGHT - 5}px`,
     })
+    clipToScrollArea([this.domNode], this.quill.root)
   }
 
   createToolCell(isClassName = true) {

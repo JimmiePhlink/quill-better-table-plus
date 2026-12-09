@@ -40,6 +40,7 @@ class BetterTablePlus extends Module {
 
   constructor(quill, options) {
     super(quill, options);
+    this.handleRootScroll = this.handleRootScroll.bind(this)
 
     // handle click on quill-better-table
     this.quill.root.addEventListener('click', (evt) => {
@@ -300,9 +301,42 @@ class BetterTablePlus extends Module {
     this.table = table
     this.columnTool = new TableColumnTool(table, quill, options)
     this.tableSelection = new TableSelection(table, quill, options)
+    this.rootScroll = { left: quill.root.scrollLeft, top: quill.root.scrollTop }
+    this.quill.root.addEventListener('scroll', this.handleRootScroll, { passive: true })
+  }
+
+  // Keep the column tool and selection lines on the table while the editor
+  // itself scrolls (#10). The selection boundary is refreshed too, because
+  // row/column operations compare it with the cells' current positions.
+  handleRootScroll() {
+    if (this.scrollFrame) return
+    this.scrollFrame = requestAnimationFrame(() => {
+      this.scrollFrame = null
+      if (!this.table) return
+      const root = this.quill.root
+      const dx = root.scrollLeft - this.rootScroll.left
+      const dy = root.scrollTop - this.rootScroll.top
+      this.rootScroll = { left: root.scrollLeft, top: root.scrollTop }
+
+      this.columnTool && this.columnTool.updatePosition()
+      const tableSelection = this.tableSelection
+      if (tableSelection && tableSelection.selectedTds.length > 0) {
+        const b = tableSelection.boundary
+        b.x -= dx
+        b.x1 -= dx
+        b.y -= dy
+        b.y1 -= dy
+        tableSelection.repositionHelpLines()
+      }
+    })
   }
 
   hideTableTools() {
+    this.quill.root.removeEventListener('scroll', this.handleRootScroll, { passive: true })
+    if (this.scrollFrame) {
+      cancelAnimationFrame(this.scrollFrame)
+      this.scrollFrame = null
+    }
     this.columnTool && this.columnTool.destroy()
     this.tableSelection && this.tableSelection.destroy()
     this.tableOperationMenu && this.tableOperationMenu.destroy()

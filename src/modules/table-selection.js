@@ -1,6 +1,7 @@
 import Quill from 'quill'
 import { css, getRelativeRect } from '../utils'
 import { TableCell } from '../formats/table'
+import { clipToScrollArea } from '../utils/viewport'
 
 const PRIMARY_COLOR = '#0589f3'
 const LINE_POSITIONS = ['left', 'right', 'top', 'bottom']
@@ -163,6 +164,8 @@ export default class TableSelection {
       width: `${this.boundary.width + 1}px`,
       height: '1px',
     })
+
+    clipToScrollArea(LINE_POSITIONS.map(direction => this[direction]), this.quill.root)
   }
 
   // based on selectedTds compute positions of help lines
