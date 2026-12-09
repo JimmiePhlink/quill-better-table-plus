@@ -1,5 +1,5 @@
 import Quill from 'quill'
-import { css, measureRelativeRects } from '../utils'
+import { css } from '../utils'
 
 // svg icons
 import operationIcon1 from '../assets/icons/icon_operation_1.svg'
@@ -138,51 +138,7 @@ const MENU_ITEMS_DEFAULT = {
     text: 'Merge selected cells',
     iconSrc: operationIcon5,
     handler() {
-      const tableContainer = Quill.find(this.table)
-      // measure rows and column tool cells in one pass before mutating
-      const rows = tableContainer.rows()
-      const rowRects = measureRelativeRects(rows, this.quill.root.parentNode)
-      const colToolCellRects = measureRelativeRects(
-        this.columnToolCells,
-        this.quill.root.parentNode,
-        cell => cell
-      )
-      // compute merged Cell rowspan, equal to length of selected rows
-      const rowspan = rows.reduce((sum, row) => {
-        const rowRect = rowRects.get(row)
-        if (
-          rowRect.y > this.boundary.y - ERROR_LIMIT &&
-          rowRect.y + rowRect.height < this.boundary.y + this.boundary.height + ERROR_LIMIT
-        ) {
-          sum += 1
-        }
-        return sum
-      }, 0)
-
-      // compute merged cell colspan, equal to length of selected cols
-      const colspan = this.columnToolCells.reduce((sum, cell) => {
-        const cellRect = colToolCellRects.get(cell)
-        if (
-          cellRect.x > this.boundary.x - ERROR_LIMIT &&
-          cellRect.x + cellRect.width < this.boundary.x + this.boundary.width + ERROR_LIMIT
-        ) {
-          sum += 1
-        }
-        return sum
-      }, 0)
-
-      const mergedCell = tableContainer.mergeCells(
-        this.boundary,
-        this.selectedTds,
-        rowspan,
-        colspan,
-        this.quill.root.parentNode
-      )
-      this.quill.update(Quill.sources.USER)
-      this.tableSelection.setSelection(
-        mergedCell.domNode.getBoundingClientRect(),
-        mergedCell.domNode.getBoundingClientRect()
-      )
+      this.quill.getModule('better-table-plus').mergeSelectedCells()
     },
   },
 
@@ -190,13 +146,7 @@ const MENU_ITEMS_DEFAULT = {
     text: 'Unmerge cells',
     iconSrc: operationIcon6,
     handler() {
-      const tableContainer = Quill.find(this.table)
-      tableContainer.unmergeCells(
-        this.selectedTds,
-        this.quill.root.parentNode
-      )
-      this.quill.update(Quill.sources.USER)
-      this.tableSelection.clearSelection()
+      this.quill.getModule('better-table-plus').unmergeSelectedCells()
     },
   },
 
