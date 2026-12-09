@@ -30,7 +30,8 @@
     "test:cjs": "node test/cjs-test.js",
     "test:esm": "node test/esm-test.mjs",
     "test:bundler": "node test/bundler-compatibility.js",
-    "lint": "eslint --fix --ext js,es6 src"
+    "lint": "eslint --fix --ext js,es6 src",
+    "build:site": "node scripts/build-site.cjs"
   },
   "repository": {
     "type": "git",

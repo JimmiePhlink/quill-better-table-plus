@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>quill-better-table-plus demo</title>
+  <link href="quill.snow.css" rel="stylesheet">
+  <link href="quill-better-table-plus.css" rel="stylesheet">
+  <style>
+    :root { --muted: #5b6470; --line: #dde1e6; --accent: #2f6feb; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 28px; margin: 0 0 4px; }
+    .lead { color: var(--muted); margin: 0 0 24px; }
+    .lead a { color: var(--accent); }
+    .panel {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .panel h2 { font-size: 15px; margin: 0 0 10px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+    .row label { display: inline-flex; gap: 6px; align-items: center; }
+    .row input[type=number] { width: 72px; padding: 3px 6px; }
+    .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+    button.action {
+      font: inherit;
+      font-size: 13px;
+      padding: 4px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #f6f8fa;
+      cursor: pointer;
+    }
+    button.action:hover { background: #eef1f4; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover { background: #255ccc; }
+    #editor-host { background: #fff; }
+    #editor-host .ql-container { min-height: 340px; font-size: 15px; }
+    .tips { margin: 0; padding-left: 20px; }
+    .tips li { margin: 2px 0; }
+    code { background: #eef1f4; padding: 1px 4px; border-radius: 4px; font-size: 13px; }
+    pre#output {
+      max-height: 320px;
+      overflow: auto;
+      margin: 10px 0 0;
+      padding: 10px;
+      background: #0d1117;
+      color: #e6edf3;
+      border-radius: 6px;
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    pre#output:empty { display: none; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>quill-better-table-plus</h1>
+  <p class="lead">
+    Live demo of the table module for <a href="https://quilljs.com/">Quill</a> 2, built from the latest
+    <code>master</code> of
+    <a href="https://github.com/JimmiePhlink/quill-better-table-plus">JimmiePhlink/quill-better-table-plus</a>.
+  </p>
+
+  <div class="panel">
+    <h2>Try it</h2>
+    <ul class="tips">
+      <li>Use the table button in the toolbar to pick a size from the grid (the <code>toolbarPicker</code> option).</li>
+      <li>Right-click a cell for the operation menu: insert or delete rows and columns, merge and unmerge cells, cell colours.</li>
+      <li>Click into a cell and use the list buttons, or type <code>- </code> or <code>1. </code>: lists work inside cells. Tab and Shift+Tab nest them.</li>
+      <li>Drag the handles between the column headers to resize columns. Turn off <code>fullWidth</code> below to get a handle on the last column that resizes the whole table.</li>
+      <li>Drag across cells to select several of them, then right-click to merge.</li>
+    </ul>
+  </div>
+
+  <div class="panel">
+    <h2>Options</h2>
+    <div class="row">
+      <label><input type="checkbox" id="opt-full-width" checked> <code>fullWidth</code></label>
+      <label><code>defaultColumnWidth</code> <input type="number" id="opt-col-width" value="100" min="20" max="600" step="10"> px</label>
+      <label><input type="checkbox" id="opt-picker" checked> <code>toolbarPicker</code></label>
+      <button class="action primary" id="apply-options">Apply and reload sample</button>
+    </div>
+    <p class="hint" id="options-hint"></p>
+    <p class="hint">These options are read when the editor is created, so applying them rebuilds the editor with the sample content.</p>
+  </div>
+
+  <div id="editor-host"></div>
+
+  <div class="panel" style="margin-top: 16px">
+    <h2>API</h2>
+    <div class="row">
+      <button class="action" data-op="insertTable">insertTable(3, 3)</button>
+      <button class="action" data-op="insertColumnLeft">insertColumnLeft()</button>
+      <button class="action" data-op="insertColumnRight">insertColumnRight()</button>
+      <button class="action" data-op="insertRowAbove">insertRowAbove()</button>
+      <button class="action" data-op="insertRowBelow">insertRowBelow()</button>
+      <button class="action" data-op="deleteColumn">deleteColumn()</button>
+      <button class="action" data-op="deleteRow">deleteRow()</button>
+      <button class="action" data-op="deleteTable">deleteTable()</button>
+    </div>
+    <div class="row" style="margin-top: 8px">
+      <button class="action" id="show-contents">Show Delta (getContents)</button>
+      <button class="action" id="show-html">Show HTML (getSemanticHTML)</button>
+      <button class="action" id="reset">Reset sample content</button>
+    </div>
+    <p class="hint">Row and column operations act on the cell that holds the cursor, so click into a table first.</p>
+    <pre id="output"></pre>
+  </div>
+</main>
+
+<script src="quill.js"></script>
+<script src="quill-better-table-plus.js"></script>
+<script>
+  Quill.register({ 'modules/better-table-plus': quillBetterTablePlus }, true)
+
+  const host = document.getElementById('editor-host')
+  const output = document.getElementById('output')
+  let quill = null
+
+  // Sample document: a table with lists in its cells and a merged cell.
+  function sampleContents() {
+    const ops = [
+      { insert: 'Release checklist', attributes: {} },
+      { insert: '\n', attributes: { header: 2 } },
+      { insert: 'A table built with quill-better-table-plus. Every cell is a normal Quill line, so text formats and lists work inside it.\n\n' },
+    ]
+    const widths = [140, 260, 200]
+    widths.forEach(width => ops.push({ insert: '\n', attributes: { 'table-col': { width: String(width) } } }))
+
+    let id = 0
+    const line = (row, cell, list, extra) => ({
+      'table-cell-line': Object.assign({ row, cell, rowspan: '1', colspan: '1' }, list ? { list } : {}, extra || {}),
+      row, rowspan: '1', colspan: '1',
+    })
+    const rows = [
+      [
+        [{ text: 'Area', bold: true }],
+        [{ text: 'Tasks', bold: true }],
+        [{ text: 'Notes', bold: true }],
+      ],
+      [
+        [{ text: 'Docs' }],
+        [{ text: 'Update README', list: 'bullet' }, { text: 'Add demo link', list: 'bullet' }, { text: 'Changelog entry', list: 'bullet' }],
+        [{ text: 'Right-click here to try the menu.' }],
+      ],
+      [
+        [{ text: 'Release' }],
+        [{ text: 'Run the build', list: 'ordered' }, { text: 'Run the tests', list: 'ordered' }, { text: 'Publish to npm', list: 'ordered' }],
+        [{ text: 'Numbered lists keep counting inside the cell.' }],
+      ],
+    ]
+    const headerBg = { 'cell-bg': '#eef1f4' }
+    rows.forEach((cells, r) => {
+      const row = 'row-' + (++id)
+      cells.forEach(lines => {
+        const cell = 'cell-' + (++id)
+        lines.forEach(l => {
+          ops.push(l.bold ? { insert: l.text, attributes: { bold: true } } : { insert: l.text })
+          ops.push({ insert: '\n', attributes: line(row, cell, l.list, r === 0 ? headerBg : null) })
+        })
+      })
+    })
+    ops.push({ insert: '\nYou can keep typing below the table.\n' })
+    return ops
+  }
+
+  function readOptions() {
+    const width = parseInt(document.getElementById('opt-col-width').value, 10)
+    return {
+      fullWidth: document.getElementById('opt-full-width').checked,
+      defaultColumnWidth: width > 0 ? width : 100,
+      toolbarPicker: document.getElementById('opt-picker').checked,
+    }
+  }
+
+  function describe(opts) {
+    document.getElementById('options-hint').textContent = opts.fullWidth
+      ? 'fullWidth: true. Tables always span the editor and column widths are stored as percentages, so defaultColumnWidth only sets how wide a new column is relative to the others.'
+      : 'fullWidth: false. Columns keep their pixel widths and the table is as wide as its columns. Drag the handle on the right edge of the last column to resize the whole table.'
+  }
+
+  function createEditor(contents) {
+    if (quill) {
+      quill.getModule('better-table-plus').destroy()
+      quill = null
+    }
+    host.innerHTML = ''
+    const container = document.createElement('div')
+    host.appendChild(container)
+
+    const opts = readOptions()
+    describe(opts)
+
+    const toolbar = [
+      [{ header: [1, 2, 3, false] }],
+      ['bold', 'italic', 'underline', 'strike'],
+      [{ color: [] }, { background: [] }],
+      [{ list: 'ordered' }, { list: 'bullet' }],
+      ['link', 'clean'],
+    ]
+    if (opts.toolbarPicker) toolbar.push(['better-table-plus'])
+
+    quill = new Quill(container, {
+      theme: 'snow',
+      modules: {
+        toolbar,
+        table: false,
+        'better-table-plus': {
+          operationMenu: {
+            color: {
+              colors: ['#ffffff', '#eef1f4', '#fff3bf', '#d3f9d8', '#d0ebff', '#ffe3e3', '#e5dbff', '#ffd8a8'],
+              text: 'Background colour',
+            },
+          },
+          fullWidth: opts.fullWidth,
+          defaultColumnWidth: opts.defaultColumnWidth,
+          toolbarPicker: opts.toolbarPicker ? { maxRows: 8, maxColumns: 8 } : false,
+        },
+        keyboard: { bindings: quillBetterTablePlus.keyboardBindings },
+      },
+    })
+    quill.setContents(contents || sampleContents(), 'user')
+    quill.history.clear()
+    window.quill = quill
+  }
+
+  document.getElementById('apply-options').onclick = () => {
+    createEditor()
+    output.textContent = ''
+  }
+
+  document.querySelectorAll('[data-op]').forEach(button => {
+    // Keep the editor's focus and cursor: the operations act on the cell at the cursor.
+    button.onmousedown = e => e.preventDefault()
+    button.onclick = () => {
+      const module = quill.getModule('better-table-plus')
+      const op = button.dataset.op
+      if (op === 'insertTable') {
+        module.insertTable(3, 3)
+        return
+      }
+      const [table, , cell] = module.getTable()
+      const selection = module.tableSelection
+      if (!table || !selection) {
+        output.textContent = op + '(): click into a table cell first.'
+        return
+      }
+      // The row and column operations work on the selected cells. A plain
+      // click doesn't always select one, so select the cell at the cursor.
+      if (selection.selectedTds.length === 0) {
+        const rect = cell.domNode.getBoundingClientRect()
+        selection.setSelection(rect, rect)
+      }
+      module[op]()
+    }
+  })
+
+  document.getElementById('show-contents').onclick = () => {
+    output.textContent = JSON.stringify(quill.getContents(), null, 2)
+  }
+  document.getElementById('show-html').onclick = () => {
+    output.textContent = quill.getSemanticHTML()
+  }
+  document.getElementById('reset').onclick = () => {
+    createEditor()
+    output.textContent = ''
+  }
+
+  createEditor()
+</script>
+</body>
+</html>
