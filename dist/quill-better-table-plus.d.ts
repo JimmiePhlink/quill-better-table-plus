@@ -2,6 +2,10 @@ declare module 'quill-better-table-plus' {
   import Quill from 'quill';
 
   interface TableOptions {
+    /** Width in pixels of new columns (insertTable, insert column, pasted tables without widths). Default 100. */
+    defaultColumnWidth?: number;
+    /** true (default): columns are stored in % and tables span the editor. false: columns keep pixel widths and the table is as wide as its columns. */
+    fullWidth?: boolean;
     operationMenu?: {
       items?: {
         insertColumnRight?: {

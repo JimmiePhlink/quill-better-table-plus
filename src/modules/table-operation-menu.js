@@ -1,5 +1,5 @@
 import Quill from 'quill'
-import { css, getRelativeRect } from '../utils'
+import { css, measureRelativeRects } from '../utils'
 
 // svg icons
 import operationIcon1 from '../assets/icons/icon_operation_1.svg'
@@ -139,12 +139,17 @@ const MENU_ITEMS_DEFAULT = {
     iconSrc: operationIcon5,
     handler() {
       const tableContainer = Quill.find(this.table)
+      // measure rows and column tool cells in one pass before mutating
+      const rows = tableContainer.rows()
+      const rowRects = measureRelativeRects(rows, this.quill.root.parentNode)
+      const colToolCellRects = measureRelativeRects(
+        this.columnToolCells,
+        this.quill.root.parentNode,
+        cell => cell
+      )
       // compute merged Cell rowspan, equal to length of selected rows
-      const rowspan = tableContainer.rows().reduce((sum, row) => {
-        let rowRect = getRelativeRect(
-          row.domNode.getBoundingClientRect(),
-          this.quill.root.parentNode
-        )
+      const rowspan = rows.reduce((sum, row) => {
+        const rowRect = rowRects.get(row)
         if (
           rowRect.y > this.boundary.y - ERROR_LIMIT &&
           rowRect.y + rowRect.height < this.boundary.y + this.boundary.height + ERROR_LIMIT
@@ -156,10 +161,7 @@ const MENU_ITEMS_DEFAULT = {
 
       // compute merged cell colspan, equal to length of selected cols
       const colspan = this.columnToolCells.reduce((sum, cell) => {
-        let cellRect = getRelativeRect(
-          cell.getBoundingClientRect(),
-          this.quill.root.parentNode
-        )
+        const cellRect = colToolCellRects.get(cell)
         if (
           cellRect.x > this.boundary.x - ERROR_LIMIT &&
           cellRect.x + cellRect.width < this.boundary.x + this.boundary.width + ERROR_LIMIT
