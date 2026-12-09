@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-09
+
+Build and distribution release. The library code is unchanged from 0.2.0, apart from how its icons are imported.
+
+### Build
+- The build now uses Vite instead of webpack 4. `npm run build:dist` (formerly `npm run build`) takes under a second and also builds `dist/quill-better-table-plus.css`, which the webpack build skipped. Building needs Node.js 20.19+ or 22.12+, and no longer needs `NODE_OPTIONS=--openssl-legacy-provider`.
+- `dist/quill-better-table-plus.esm.js` is now a real ES module bundle. Before, it was a small wrapper that imported the UMD file.
+- `require('@jimmiephlink/quill-better-table-plus')` now returns the module class, as the README always said. `require(...).default` still works.
+- The script-tag build still defines the global `quillBetterTablePlus`. The bundles are smaller (UMD 109 KB instead of 170 KB, minified 65 KB instead of 73 KB), mostly because webpack's runtime and hot-reload code are gone.
+- Installing from GitHub no longer runs a nested `npm install` of the dev dependencies. npm did that because the package had a `build` script, and it failed with `EALLOWSCRIPTS` under npm's `allowScripts` policy. The build script is now `build:dist`.
+- Releases are published to GitHub Packages (`npm.pkg.github.com`) by `.github/workflows/publish.yml` when a GitHub release is published. The workflow checks that the tag matches `package.json` and that the committed `dist/` is up to date.
+- `quill` ^2.0.0 is now a peer dependency, so npm 7+ installs it alongside the module.
+- The README explains installing from GitHub Packages or from a release archive, and pins the jsDelivr links to the `v0.3.0` tag instead of `master`.
+- Removed the leftover `dist/demo/` folder and the extensionless `dist/quill-better-table-plus` file from the published package.
+
 ## [0.2.0] - 2026-12-09
 
 First release of the fork as **`@jimmiephlink/quill-better-table-plus`**. It brings a round of performance work, fixes for most of the open issues on the original quill-better-table-plus repo, and several new features.

@@ -79,7 +79,7 @@ function testESMSyntax() {
   
   // Check for proper ESM syntax
   const hasImport = esmContent.includes('import ');
-  const hasExportDefault = esmContent.includes('export default');
+  const hasExportDefault = /export default|as default\b/.test(esmContent);
   const hasNamedExport = esmContent.includes('export {');
   const noCommonJS = !esmContent.includes('module.exports') && !esmContent.includes('require(');
   

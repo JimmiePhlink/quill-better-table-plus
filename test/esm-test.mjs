@@ -21,13 +21,13 @@ try {
   console.log('📦 File size:', Math.round(esmContent.length / 1024), 'KB');
 
   // Check if it has proper ESM syntax
-  if (esmContent.includes('import Quill from')) {
+  if (/import Quill from ['"]quill['"]/.test(esmContent)) {
     console.log('✅ ESM import syntax found');
   } else {
     console.log('⚠️  No ESM import syntax found');
   }
 
-  if (esmContent.includes('export default')) {
+  if (/export default|as default\b/.test(esmContent)) {
     console.log('✅ ESM default export found');
   } else {
     console.log('⚠️  No ESM default export found');
