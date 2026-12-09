@@ -96,6 +96,7 @@ export default class TableColumnTool {
     let x = 0
     let delta = 0
     let width0 = 0
+    let nextWidth0 = null
     // helpLine relation varrible
     let tableRect = {}
     let cellRect = {}
@@ -112,6 +113,10 @@ export default class TableColumnTool {
         } else {
           delta = CELL_MIN_WIDTH - width0
         }
+        // keep the neighbouring column at least CELL_MIN_WIDTH wide
+        if (nextWidth0 !== null && nextWidth0 - delta < CELL_MIN_WIDTH) {
+          delta = nextWidth0 - CELL_MIN_WIDTH
+        }
 
         css($helpLine, {
           'left': `${cellRect.left + cellRect.width - 1 + delta}px`,
@@ -121,33 +126,44 @@ export default class TableColumnTool {
 
     const handleMouseup = e => {
       e.preventDefault()
-      const existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'))
-      const colIndex = existCells.indexOf(cell)
-      const colBlot = tableContainer.colGroup().children.at(colIndex)
-      const nextColBlot = colBlot.next
-      const nextCell = nextColBlot.domNode
-      const nextCellWidth = nextCell.clientWidth
-
-      if (dragging) {
-        colBlot.format('width', width0 + delta)
-        nextColBlot.format('width', nextCellWidth - delta)
-        css(cell, { 'min-width': `${width0 + delta}px` })
-        css(nextCell, { 'min-width': `${nextCellWidth - delta}px` })
-
-        x0 = 0
-        x = 0
-        delta = 0
-        width0 = 0
-        dragging = false
-        $holder.classList.remove('dragging')
-      }
-
+      // Always detach the drag listeners and the help line first, so an error
+      // below can't leave the line stuck to the cursor.
       document.removeEventListener('mousemove', handleDrag, false)
       document.removeEventListener('mouseup', handleMouseup, false)
+      if ($helpLine) $helpLine.remove()
+      $helpLine = null
       tableRect = {}
       cellRect = {}
-      $helpLine.remove()
-      $helpLine = null
+
+      if (dragging) {
+        const existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'))
+        const colIndex = existCells.indexOf(cell)
+        const colBlot = tableContainer.colGroup().children.at(colIndex)
+        const nextColBlot = colBlot ? colBlot.next : null
+
+        // The last column has no right-hand neighbour: only resize the
+        // column itself instead of reading `colBlot.next` and throwing.
+        const nextCell = nextColBlot ? nextColBlot.domNode : null
+        const nextCellWidth = nextCell ? nextCell.clientWidth : 0
+
+        if (colBlot) {
+          colBlot.format('width', width0 + delta)
+          css(cell, { 'min-width': `${width0 + delta}px` })
+        }
+        if (nextColBlot) {
+          nextColBlot.format('width', nextCellWidth - delta)
+          css(nextCell, { 'min-width': `${nextCellWidth - delta}px` })
+        }
+      }
+
+      x0 = 0
+      x = 0
+      delta = 0
+      width0 = 0
+      nextWidth0 = null
+      dragging = false
+      $holder.classList.remove('dragging')
+
       tableContainer.updateTableWidth()
 
       const tableSelection = this.quill.getModule('better-table-plus').tableSelection
@@ -176,6 +192,9 @@ export default class TableColumnTool {
       dragging = true
       x0 = e.clientX
       width0 = cellRect.width
+      const existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'))
+      const colBlot = tableContainer.colGroup().children.at(existCells.indexOf(cell))
+      nextWidth0 = colBlot && colBlot.next ? colBlot.next.domNode.clientWidth : null
       $holder.classList.add('dragging')
     }
     if ($holder !== null) {
