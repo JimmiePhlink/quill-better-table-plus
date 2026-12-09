@@ -63,6 +63,8 @@ declare module 'quill-better-table-plus' {
     deleteColumn(): void;
     mergeCells(): void;
     unmergeCells(): void;
+    /** Removes the module's listeners and table tools. Call before removing the editor. */
+    destroy(): void;
   }
 
   const QuillBetterTablePlus: {
