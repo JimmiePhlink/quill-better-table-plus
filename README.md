@@ -166,6 +166,7 @@ All options go in the `'better-table-plus'` module config.
 | `operationMenu` | `{}` | Right-click menu. Pass at least `{}`; `items` renames or hides entries, `color` adds a cell background picker. |
 | `defaultColumnWidth` | `100` | Width in pixels of new columns: tables from `insertTable`, inserted columns, and pasted tables whose cells carry no width. |
 | `fullWidth` | `true` | `true`: column widths are stored as percentages and every table spans the editor. `false`: columns keep their pixel widths and the table is exactly as wide as its columns (it scrolls sideways when wider than the editor). |
+| `toolbarPicker` | off | `true` or `{ maxRows, maxColumns }` (default 8 × 8): turns the toolbar's `better-table-plus` button into a grid picker for the table size. See [Toolbar table picker](#toolbar-table-picker). |
 
 ```javascript
 'better-table-plus': {
@@ -180,6 +181,31 @@ because the table is then scaled to the editor's width.
 
 With `fullWidth: false`, the handle on the right edge of the last column changes the width of the whole table. With
 `fullWidth: true` that handle is hidden, because the table always spans the editor; drag the borders between columns instead.
+
+## Toolbar table picker
+
+Set `toolbarPicker` and add a `better-table-plus` button to the toolbar. Clicking it opens a grid: hover (or use the
+arrow keys) to choose rows and columns, then click (or press Enter) to insert the table at the cursor. Escape or a click
+elsewhere closes it.
+
+```javascript
+const quill = new Quill('#editor-wrapper', {
+  theme: 'snow',
+  modules: {
+    toolbar: [['bold', 'italic'], ['better-table-plus']],
+    table: false,
+    'better-table-plus': {
+      operationMenu: {},
+      toolbarPicker: { maxRows: 6, maxColumns: 8 }  // or true for 8 x 8
+    },
+    keyboard: { bindings: QuillBetterTablePlus.keyboardBindings }
+  }
+})
+```
+
+An empty button gets a table icon. The picker's styles are in `quill-better-table-plus.css`. Quill logs
+`ignoring attaching to nonexistent format better-table-plus` when it builds the toolbar, because the module attaches
+the button after that; the warning is harmless.
 
 ## Pasting tables
 

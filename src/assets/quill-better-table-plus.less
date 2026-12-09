@@ -156,3 +156,47 @@ table.quill-better-table {
     }
   }
 }
+
+.qlbt-toolbar-picker-host {
+  position: relative;
+}
+
+.qlbt-toolbar-picker {
+  position: absolute;
+  top: 100%;
+  z-index: 100;
+  margin-top: 4px;
+  padding: 8px;
+  background-color: #fff;
+  border: 1px solid #ccc;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
+  font-size: 12px;
+  line-height: 1;
+  cursor: default;
+
+  .qlbt-toolbar-picker-grid {
+    display: grid;
+    gap: 2px;
+  }
+
+  .qlbt-toolbar-picker-cell {
+    display: block;
+    width: 16px;
+    height: 16px;
+    box-sizing: border-box;
+    border: 1px solid #ccc;
+    background-color: #fff;
+    cursor: pointer;
+
+    &.qlbt-toolbar-picker-cell-active {
+      border-color: @primaryColor;
+      background-color: fade(@primaryColor, 25%);
+    }
+  }
+
+  .qlbt-toolbar-picker-label {
+    margin-top: 6px;
+    text-align: center;
+    color: #595959;
+  }
+}

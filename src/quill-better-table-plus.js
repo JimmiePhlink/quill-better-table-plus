@@ -2,6 +2,7 @@ import Quill from 'quill'
 import TableColumnTool from './modules/table-column-tool'
 import TableSelection from './modules/table-selection'
 import TableOperationMenu from './modules/table-operation-menu'
+import TableToolbarPicker from './modules/table-toolbar-picker'
 
 // import table node matchers
 import { matchTable, matchTableCell, matchTableHeader } from './utils/node-matchers'
@@ -207,6 +208,11 @@ class BetterTablePlus extends Module {
         }
       }
       dangerouslyPasteHTML(index, html, source)
+    }
+
+    // Opt-in rows x columns grid on a toolbar button
+    if (options.toolbarPicker) {
+      this.toolbarPicker = new TableToolbarPicker(quill, this, options.toolbarPicker)
     }
   }
 
@@ -415,6 +421,7 @@ class BetterTablePlus extends Module {
   // Quill has no module teardown; call this before dropping the editor.
   destroy() {
     this.hideTableTools()
+    if (this.toolbarPicker) this.toolbarPicker = this.toolbarPicker.destroy()
     setTableModule(this.quill.scroll, null)
     this.quill.root.removeEventListener('click', this.handleRootClick, false)
     this.quill.root.removeEventListener('contextmenu', this.handleRootContextMenu, false)
