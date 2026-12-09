@@ -492,21 +492,25 @@ class TableContainer extends Container {
   // columns needs an explicit width. Left to the stylesheet if any column
   // is in % (pasted or saved in full-width mode).
   updateFixedTableWidth() {
-    setTimeout(() => {
-      const colGroup = this.colGroup()
-      if (!(colGroup instanceof TableColGroup) || !this.domNode.isConnected) return
-      let tableWidth = 0
-      let allPixels = colGroup.children.length > 0
-      colGroup.children.forEach(col => {
-        const width = col.domNode.getAttribute('width') || ''
-        if (/%$/.test(width) || !(parseFloat(width) > 0)) {
-          allPixels = false
-        } else {
-          tableWidth += parseFloat(width)
-        }
-      })
-      this.domNode.style.width = allPixels ? `${tableWidth}px` : ''
-    }, 0)
+    setTimeout(() => this.applyFixedTableWidth(), 0)
+  }
+
+  // Synchronous version, for callers (the column resize handles) that
+  // measure the table right after changing a column.
+  applyFixedTableWidth() {
+    const colGroup = this.colGroup()
+    if (!(colGroup instanceof TableColGroup) || !this.domNode.isConnected) return
+    let tableWidth = 0
+    let allPixels = colGroup.children.length > 0
+    colGroup.children.forEach(col => {
+      const width = col.domNode.getAttribute('width') || ''
+      if (/%$/.test(width) || !(parseFloat(width) > 0)) {
+        allPixels = false
+      } else {
+        tableWidth += parseFloat(width)
+      }
+    })
+    this.domNode.style.width = allPixels ? `${tableWidth}px` : ''
   }
 
   cells(column) {

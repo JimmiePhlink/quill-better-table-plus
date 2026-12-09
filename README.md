@@ -178,6 +178,9 @@ All options go in the `'better-table-plus'` module config.
 With the default `fullWidth: true`, `defaultColumnWidth` only sets how wide a new column is relative to the others,
 because the table is then scaled to the editor's width.
 
+With `fullWidth: false`, the handle on the right edge of the last column changes the width of the whole table. With
+`fullWidth: true` that handle is hidden, because the table always spans the editor; drag the borders between columns instead.
+
 ## Pasting tables
 
 Tables pasted from Word, Outlook, Excel or web pages keep their column widths. Widths are read from `<col>` tags, or,

@@ -1,6 +1,7 @@
 import Quill from 'quill'
 import { css } from '../utils'
 import { clipToScrollArea } from '../utils/viewport'
+import { getTableOptions } from '../formats/table'
 import { CELL_MIN_WIDTH, COL_TOOL_CELL_HEIGHT, COL_TOOL_HEIGHT, PRIMARY_COLOR } from "src/contants";
 
 export default class TableColumnTool {
@@ -42,13 +43,13 @@ export default class TableColumnTool {
     clipToScrollArea([this.domNode], this.quill.root)
   }
 
-  createToolCell(isClassName = true) {
+  // Every tool cell gets a resize handle. Whether the last one is shown
+  // depends on the table mode, see updateLastHolder().
+  createToolCell() {
     const toolCell = document.createElement('div')
     toolCell.classList.add('qlbt-col-tool-cell')
     const resizeHolder = document.createElement('div')
-    if (isClassName) {
-      resizeHolder.classList.add('qlbt-col-tool-cell-holder')
-    }
+    resizeHolder.classList.add('qlbt-col-tool-cell-holder')
     css(toolCell, {
       'height': `${COL_TOOL_CELL_HEIGHT}px`,
     })
@@ -87,7 +88,7 @@ export default class TableColumnTool {
     // Pass 2 (writes only): create, update or remove tool cells.
     for (let index = 0; index < totalCount; index++) {
       if (!existCells[index]) {
-        const toolCell = this.createToolCell(index + 1 !== totalCount)
+        const toolCell = this.createToolCell()
         // set tool cell min-width
         css(toolCell, {
           'min-width': widthRate(index),
@@ -103,6 +104,22 @@ export default class TableColumnTool {
         })
       }
     }
+    this.updateLastHolder()
+  }
+
+  // The handle on the right edge of the last column changes the table width
+  // (#17, #3). That only means something with fullWidth: false: a full-width
+  // table always spans the editor, so a wider last column would be scaled
+  // straight back. There the handle is hidden and the boundaries between
+  // columns are the only handles.
+  updateLastHolder() {
+    const { fullWidth } = getTableOptions(this.quill.scroll)
+    const cells = this.colToolCells()
+    cells.forEach((cell, index) => {
+      const isLast = index === cells.length - 1
+      const holder = cell.querySelector('.qlbt-col-tool-cell-holder')
+      if (holder) holder.style.display = isLast && fullWidth ? 'none' : ''
+    })
   }
 
   destroy() {
@@ -131,7 +148,7 @@ export default class TableColumnTool {
         x = e.clientX
 
         if (width0 + x - x0 >= CELL_MIN_WIDTH) {
-          delta = x - x0
+          delta = Math.round(x - x0)
         } else {
           delta = CELL_MIN_WIDTH - width0
         }
@@ -168,6 +185,14 @@ export default class TableColumnTool {
         const nextCell = nextColBlot ? nextColBlot.domNode : null
         const nextCellWidth = nextCell ? nextCell.clientWidth : 0
 
+        // fullWidth: false sizes the table from its pixel column widths. A
+        // table that still has % columns (pasted, or saved in full-width
+        // mode) would ignore the new width, so pin every column to the
+        // pixels it has now first.
+        if (!getTableOptions(this.quill.scroll).fullWidth) {
+          this.pinColumnsToPixels(tableContainer)
+        }
+
         if (colBlot) {
           colBlot.format('width', width0 + delta)
           css(cell, { 'min-width': `${width0 + delta}px` })
@@ -187,6 +212,12 @@ export default class TableColumnTool {
       $holder.classList.remove('dragging')
 
       tableContainer.updateTableWidth()
+      // In fullWidth: false the table width follows its columns. Apply it now
+      // rather than on the next tick, so updateToolCells() below measures the
+      // new width and the tool cells line up with the columns.
+      if (!getTableOptions(this.quill.scroll).fullWidth) {
+        tableContainer.applyFixedTableWidth()
+      }
 
       const tableSelection = this.quill.getModule('better-table-plus').tableSelection
       tableSelection && tableSelection.clearSelection()
@@ -194,6 +225,9 @@ export default class TableColumnTool {
     }
 
     const handleMousedown = e => {
+      // Without this the browser can start a native drag of the selected
+      // text instead, and the mouseup that ends the resize never arrives.
+      e.preventDefault()
       document.addEventListener('mousemove', handleDrag, false)
       document.addEventListener('mouseup', handleMouseup, false)
 
@@ -213,7 +247,8 @@ export default class TableColumnTool {
       document.body.appendChild($helpLine)
       dragging = true
       x0 = e.clientX
-      width0 = cellRect.width
+      // whole pixels, so stored widths stay readable (no 220.984375)
+      width0 = Math.round(cellRect.width)
       const existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'))
       const colBlot = tableContainer.colGroup().children.at(existCells.indexOf(cell))
       nextWidth0 = colBlot && colBlot.next ? colBlot.next.domNode.clientWidth : null
@@ -222,6 +257,20 @@ export default class TableColumnTool {
     if ($holder !== null) {
       $holder.addEventListener('mousedown', handleMousedown, false)
     }
+  }
+
+  pinColumnsToPixels(tableContainer) {
+    const cols = []
+    const widths = []
+    let allPixels = true
+    tableContainer.colGroup().children.forEach(col => {
+      const width = col.domNode.getAttribute('width') || ''
+      if (/%$/.test(width) || !(parseFloat(width) > 0)) allPixels = false
+      cols.push(col)
+      widths.push(col.domNode.clientWidth)
+    })
+    if (allPixels) return
+    cols.forEach((col, index) => col.format('width', widths[index]))
   }
 
   colToolCells() {
