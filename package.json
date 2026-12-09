@@ -1,5 +1,5 @@
 {
-  "name": "quill-better-table-plus",
+  "name": "@jimmiephlink/quill-better-table-plus",
   "version": "0.1.8",
   "description": "Module for better table in Quill, more useful features are supported.",
   "main": "dist/quill-better-table-plus.cjs",
@@ -34,7 +34,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/seehar/quill-better-table-plus.git"
+    "url": "git+https://github.com/JimmiePhlink/quill-better-table-plus.git"
   },
   "keywords": [
     "quill",
@@ -45,12 +45,18 @@
     "esm",
     "commonjs"
   ],
-  "author": "seehar",
+  "author": "JimmiePhlink",
+  "contributors": [
+    "seehar (original quill-better-table-plus)"
+  ],
   "license": "MIT",
-  "bugs": {
-    "url": "https://github.com/seehar/quill-better-table-plus/issues"
+  "publishConfig": {
+    "access": "public"
   },
-  "homepage": "https://github.com/seehar/quill-better-table-plus#readme",
+  "bugs": {
+    "url": "https://github.com/JimmiePhlink/quill-better-table-plus/issues"
+  },
+  "homepage": "https://github.com/JimmiePhlink/quill-better-table-plus#readme",
   "dependencies": {},
   "engines": {
     "node": ">=14.0.0"

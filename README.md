@@ -1,7 +1,9 @@
 # quill-better-table-plus
 
-> Note: This is an enhanced (Plus) version of the `quill-better-table` npm package. The original package has not been
-> maintained for a long time, and this enhanced version will be maintained and updated by me.
+> Note: This is a maintained fork of [`quill-better-table-plus`](https://github.com/seehar/quill-better-table-plus)
+> by seehar, which is itself an enhanced version of [`quill-better-table`](https://github.com/soccerloway/quill-better-table)
+> by soccerloway. This fork adds performance fixes and fixes for open upstream issues. Its package name is
+> `@jimmiephlink/quill-better-table-plus`.
 
 # Summary
 
@@ -26,7 +28,7 @@ built on Quill 2, and register the module on the `Quill` it exports:
 
 ```javascript
 import ReactQuill, { Quill } from 'react-quill-new'
-import QuillBetterTablePlus from 'quill-better-table-plus'
+import QuillBetterTablePlus from '@jimmiephlink/quill-better-table-plus'
 
 Quill.register({ 'modules/better-table-plus': QuillBetterTablePlus }, true)
 ```
@@ -37,18 +39,18 @@ Open [`demo/demo.html`](demo/demo.html) in a browser for a local demo.
 
 # Install
 
-You can install `quill-better-table-plus` via npm:
+You can install `@jimmiephlink/quill-better-table-plus` via npm:
 
 ```shell
-npm install quill-better-table-plus
+npm install @jimmiephlink/quill-better-table-plus
 ```
 
 ## Module Format Support
 
 This package supports multiple module formats for maximum compatibility:
 
-- **ESM (ECMAScript Modules)**: `import QuillBetterTablePlus from 'quill-better-table-plus'`
-- **CommonJS**: `const QuillBetterTablePlus = require('quill-better-table-plus')`
+- **ESM (ECMAScript Modules)**: `import QuillBetterTablePlus from '@jimmiephlink/quill-better-table-plus'`
+- **CommonJS**: `const QuillBetterTablePlus = require('@jimmiephlink/quill-better-table-plus')`
 - **UMD**: Can be used directly in browsers via `<script>` tags
 
 ### ESM Support (v0.1.7+)
@@ -57,10 +59,10 @@ Starting from version 0.1.7, this package provides proper ESM support that resol
 
 ```javascript
 // Modern ESM import (recommended)
-import QuillBetterTablePlus from 'quill-better-table-plus';
+import QuillBetterTablePlus from '@jimmiephlink/quill-better-table-plus';
 
 // Named import also available
-import { QuillBetterTablePlus } from 'quill-better-table-plus';
+import { QuillBetterTablePlus } from '@jimmiephlink/quill-better-table-plus';
 ```
 
 ## Node.js Compatibility
@@ -115,7 +117,7 @@ No bundler is needed. The UMD build defines the global `quillBetterTablePlus` (l
 ## ES6
 
 ```javascript
-import QuillBetterTablePlus from 'quill-better-table-plus'
+import QuillBetterTablePlus from '@jimmiephlink/quill-better-table-plus'
 
 Quill.register({
   'modules/better-table-plus': QuillBetterTablePlus
@@ -265,4 +267,6 @@ create an issue or submit a pull request.
 
 # License
 
-[MIT License](https://rmm5t.mit-license.org/)
+[MIT](LICENSE). Based on [quill-better-table-plus](https://github.com/seehar/quill-better-table-plus)
+by seehar and [quill-better-table](https://github.com/soccerloway/quill-better-table) by soccerloway, both released
+under the MIT License.
