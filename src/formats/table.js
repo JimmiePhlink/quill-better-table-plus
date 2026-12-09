@@ -41,6 +41,17 @@ function getTableOptions(scroll) {
   return (scroll && scroll[TABLE_OPTIONS_KEY]) || TABLE_OPTIONS_DEFAULT
 }
 
+// The module instance of an editor, kept on its scroll blot like the options.
+const TABLE_MODULE_KEY = "__qlbtTableModule"
+
+function setTableModule(scroll, module) {
+  if (scroll) scroll[TABLE_MODULE_KEY] = module
+}
+
+function getTableModule(scroll) {
+  return (scroll && scroll[TABLE_MODULE_KEY]) || null
+}
+
 const CELL_IDENTITY_KEYS = ["row", "cell"]
 const CELL_ATTRIBUTES = ["rowspan", "colspan"]
 const CELL_DEFAULT = {
@@ -426,6 +437,14 @@ class TableContainer extends Container {
   constructor(scroll, domNode) {
     super(scroll, domNode)
     this.updateTableWidth()
+  }
+
+  // Runs whenever the table blot is removed, whatever removed it, so the
+  // module can drop table tools that still point at this table.
+  detach() {
+    const tableModule = getTableModule(this.scroll)
+    if (tableModule) tableModule.handleTableDetach(this.domNode)
+    super.detach()
   }
 
   updateTableWidth() {
@@ -1010,6 +1029,7 @@ function cellId() {
 export {
   getTableOptions,
   setTableOptions,
+  setTableModule,
   // blots
   TableCol,
   TableColGroup,

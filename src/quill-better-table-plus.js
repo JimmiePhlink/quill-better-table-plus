@@ -11,6 +11,7 @@ import {
   cellId,
   getTableOptions,
   rowId,
+  setTableModule,
   setTableOptions,
   TableBody,
   TableCell,
@@ -47,9 +48,11 @@ class BetterTablePlus extends Module {
 
     // defaultColumnWidth / fullWidth, read by the table blots and matchers
     setTableOptions(quill.scroll, options)
+    // lets a table blot drop the tools when it is removed from the editor
+    setTableModule(quill.scroll, this)
 
     // handle click on quill-better-table
-    this.quill.root.addEventListener('click', (evt) => {
+    this.handleRootClick = (evt) => {
       // bugfix: evt.path is undefined in Safari, FF, Micro Edge
       const path = getEventComposedPath(evt)
 
@@ -71,10 +74,11 @@ class BetterTablePlus extends Module {
         // other clicked
         this.hideTableTools()
       }
-    }, false)
+    }
+    this.quill.root.addEventListener('click', this.handleRootClick, false)
 
     // handle right click on quill-better-table
-    this.quill.root.addEventListener('contextmenu', (evt) => {
+    this.handleRootContextMenu = (evt) => {
       if (!this.table) return true
 
       // bugfix: evt.path is undefined in Safari, FF, Micro Edge
@@ -132,7 +136,8 @@ class BetterTablePlus extends Module {
         left: evt.pageX,
         top: evt.pageY,
       }, quill, options.operationMenu)
-    }, false)
+    }
+    this.quill.root.addEventListener('contextmenu', this.handleRootContextMenu, false)
 
     // add keyboard binding：Backspace
     // prevent user hits backspace to delete table cell
@@ -380,6 +385,21 @@ class BetterTablePlus extends Module {
         tableSelection.repositionHelpLines()
       }
     })
+  }
+
+  // Called by TableContainer when its blot leaves the editor (undo, delete,
+  // setContents, even silent ones). The tools are otherwise only hidden on a
+  // click, and would keep listening and pin the detached table.
+  handleTableDetach(table) {
+    if (this.table === table) this.hideTableTools()
+  }
+
+  // Quill has no module teardown; call this before dropping the editor.
+  destroy() {
+    this.hideTableTools()
+    setTableModule(this.quill.scroll, null)
+    this.quill.root.removeEventListener('click', this.handleRootClick, false)
+    this.quill.root.removeEventListener('contextmenu', this.handleRootContextMenu, false)
   }
 
   hideTableTools() {
