@@ -68,8 +68,6 @@ import { QuillBetterTablePlus } from '@jimmiephlink/quill-better-table-plus';
 ## Node.js Compatibility
 
 - **Node.js**: 14.0.0 or higher
-- **Previous versions**: If you need to use with Node.js 12.x, please use version 0.1.5 or earlier
-
 # Use
 
 Import `Quill` and style dependencies
