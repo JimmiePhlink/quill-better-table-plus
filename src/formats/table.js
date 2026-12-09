@@ -1,5 +1,5 @@
 import Quill from "quill"
-import { getRelativeRect } from '../utils'
+import { getRelativeRect, measureRelativeRects } from '../utils'
 import Header from './header'
 import { ERROR_LIMIT } from "src/contants";
 
@@ -11,12 +11,44 @@ const COL_ATTRIBUTES = ["width"]
 const COL_DEFAULT = {
   width: 100,
 }
+
+// Table options are set per editor by the module (see setTableOptions) and
+// kept on that editor's scroll blot, so editors on one page can differ.
+const TABLE_OPTIONS_KEY = "__qlbtTableOptions"
+const TABLE_OPTIONS_DEFAULT = {
+  defaultColumnWidth: COL_DEFAULT.width,
+  fullWidth: true,
+}
+
+function normalizeColumnWidth(width) {
+  const value = parseFloat(width)
+  return isFinite(value) && value > 0 ? value : COL_DEFAULT.width
+}
+
+function setTableOptions(scroll, options = {}) {
+  if (!scroll) return
+  scroll[TABLE_OPTIONS_KEY] = {
+    defaultColumnWidth: normalizeColumnWidth(
+      options.defaultColumnWidth != null
+        ? options.defaultColumnWidth
+        : TABLE_OPTIONS_DEFAULT.defaultColumnWidth
+    ),
+    fullWidth: options.fullWidth !== false,
+  }
+}
+
+function getTableOptions(scroll) {
+  return (scroll && scroll[TABLE_OPTIONS_KEY]) || TABLE_OPTIONS_DEFAULT
+}
+
 const CELL_IDENTITY_KEYS = ["row", "cell"]
 const CELL_ATTRIBUTES = ["rowspan", "colspan"]
 const CELL_DEFAULT = {
   rowspan: 1,
   colspan: 1,
 }
+// block formats a table cell line can't turn into (see TableCellLine.format)
+const BLOCKED_CELL_FORMATS = ["list", "blockquote", "code-block"]
 
 class TableCellLine extends Block {
   static create(value) {
@@ -63,8 +95,15 @@ class TableCellLine extends Block {
       } else {
         this.domNode.removeAttribute('data-cell-bg')
       }
+    } else if (BLOCKED_CELL_FORMATS.indexOf(name) > -1) {
+      // Lists, blockquotes and code blocks are not allowed inside a table
+      // cell. Applying one replaced the cell line with a block that the cell
+      // can't hold, which split the table in two (#13). Ignore them here.
+      return
     } else if (name === 'header') {
-      if (!value) return;
+      // Only this package's Header blot keeps the cell identity; Quill's
+      // built-in header would split the table the same way as a list.
+      if (!value || this.scroll.query('header') !== Header) return;
       const { row, cell, rowspan, colspan } = TableCellLine.formats(this.domNode)
       super.format(name, {
         value,
@@ -390,20 +429,57 @@ class TableContainer extends Container {
   }
 
   updateTableWidth() {
-    setTimeout(() => {
+    // fullWidth: false keeps the column widths in pixels, and the table is as
+    // wide as its columns instead of the editor.
+    if (!getTableOptions(this.scroll).fullWidth) return this.updateFixedTableWidth()
+    // coalesce: many calls in the same tick (constructor, column ops, resize)
+    // only need one measurement pass
+    if (this._updateTableWidthTimer) return
+    this._updateTableWidthTimer = setTimeout(() => {
+      this._updateTableWidthTimer = null
+      // the blot may have been removed (undo, optimize, setContents) before the timer fired
+      if (!this.domNode.isConnected) return
       const colGroup = this.colGroup()
-      if (!colGroup) return
+      if (!(colGroup instanceof TableColGroup)) return
       const tableWidth = this.domNode.clientWidth
+      if (!tableWidth) return
 
       // 需要进行 100% 宽度格式化的场景
       //    1. 全部列宽度都是非 % 结尾
       //    2. 不全是 % 结尾
-      colGroup.children.reduce((_, col) => {
-        const colWidthRate = (col.domNode.clientWidth / tableWidth * 100).toFixed(2)
-        col.formats(colWidthRate + "%")
-        return null
+      // Read every column width first, then write them all, so the table is
+      // laid out once instead of once per column.
+      const cols = []
+      const widths = []
+      colGroup.children.forEach(col => {
+        cols.push(col)
+        widths.push(col.domNode.clientWidth)
       })
-      // this.domNode.style.width = `100%`
+      cols.forEach((col, index) => {
+        const colWidthRate = (widths[index] / tableWidth * 100).toFixed(2)
+        col.formats(colWidthRate + "%")
+      })
+    }, 0)
+  }
+
+  // Quill's own CSS gives every table `width: 100%`, so a table with pixel
+  // columns needs an explicit width. Left to the stylesheet if any column
+  // is in % (pasted or saved in full-width mode).
+  updateFixedTableWidth() {
+    setTimeout(() => {
+      const colGroup = this.colGroup()
+      if (!(colGroup instanceof TableColGroup) || !this.domNode.isConnected) return
+      let tableWidth = 0
+      let allPixels = colGroup.children.length > 0
+      colGroup.children.forEach(col => {
+        const width = col.domNode.getAttribute('width') || ''
+        if (/%$/.test(width) || !(parseFloat(width) > 0)) {
+          allPixels = false
+        } else {
+          tableWidth += parseFloat(width)
+        }
+      })
+      this.domNode.style.width = allPixels ? `${tableWidth}px` : ''
     }, 0)
   }
 
@@ -422,12 +498,10 @@ class TableContainer extends Container {
     const tableCells = this.descendants(TableCell)
     const removedCells = []
     const modifiedCells = []
+    const cellRects = measureRelativeRects(tableCells, editorWrapper)
 
     tableCells.forEach(cell => {
-      const cellRect = getRelativeRect(
-        cell.domNode.getBoundingClientRect(),
-        editorWrapper
-      )
+      const cellRect = cellRects.get(cell)
 
       if (
         cellRect.x + ERROR_LIMIT > compareRect.x &&
@@ -475,23 +549,22 @@ class TableContainer extends Container {
     const modifiedCells = [] // cells to be modified
     const fallCells = []     // cells to fall into next row
 
+    // Measure every row and cell once, before any DOM mutation. All later
+    // decisions use these snapshots, so the loops below never force a reflow.
+    const rowRects = measureRelativeRects(tableRows, editorWrapper)
+    const cellRects = measureRelativeRects(tableCells, editorWrapper)
+
     // compute rows to remove
     // bugfix: #21 There will be a empty tr left if delete the last row of a table
     const removedRows = tableRows.filter(row => {
-      const rowRect = getRelativeRect(
-        row.domNode.getBoundingClientRect(),
-        editorWrapper
-      )
+      const rowRect = rowRects.get(row)
 
       return rowRect.y > compareRect.y - ERROR_LIMIT &&
         rowRect.y1 < compareRect.y1 + ERROR_LIMIT
     })
 
     tableCells.forEach(cell => {
-      const cellRect = getRelativeRect(
-        cell.domNode.getBoundingClientRect(),
-        editorWrapper
-      )
+      const cellRect = cellRects.get(cell)
 
       if (
         cellRect.y > compareRect.y - ERROR_LIMIT &&
@@ -516,41 +589,31 @@ class TableContainer extends Container {
     }
 
     // compute length of removed rows
-    const removedRowsLength = this.rows().reduce((sum, row) => {
-      let rowRect = getRelativeRect(
-        row.domNode.getBoundingClientRect(),
-        editorWrapper
-      )
+    const removedRowsLength = removedRows.length
 
-      if (
-        rowRect.y > compareRect.y - ERROR_LIMIT &&
-        rowRect.y1 < compareRect.y1 + ERROR_LIMIT
-      ) {
-        sum += 1
-      }
-      return sum
-    }, 0)
-
-    // it must excute before the table layout changed with other operation
-    fallCells.forEach(cell => {
-      const cellRect = getRelativeRect(
-        cell.domNode.getBoundingClientRect(),
-        editorWrapper
-      )
+    // Resolve every fall cell's target position from the pre-mutation
+    // snapshot first, then move them all. Comparing a fall cell's right edge
+    // with the next row's left edges in one consistent layout is also more
+    // reliable than re-measuring after earlier fall cells were moved.
+    const fallMoves = fallCells.map(cell => {
+      const cellRect = cellRects.get(cell)
       const nextRow = cell.parent.next
-      const cellsInNextRow = nextRow.children
 
-      const refCell = cellsInNextRow.reduce((ref, compareCell) => {
-        const compareRect = getRelativeRect(
-          compareCell.domNode.getBoundingClientRect(),
-          editorWrapper
-        )
-        if (Math.abs(cellRect.x1 - compareRect.x) < ERROR_LIMIT) {
+      const refCell = nextRow.children.reduce((ref, compareCell) => {
+        const compareCellRect = cellRects.get(compareCell)
+        if (
+          compareCellRect &&
+          Math.abs(cellRect.x1 - compareCellRect.x) < ERROR_LIMIT
+        ) {
           ref = compareCell
         }
         return ref
       }, null)
 
+      return { cell, nextRow, refCell }
+    })
+
+    fallMoves.forEach(({ cell, nextRow, refCell }) => {
       nextRow.insertBefore(cell, refCell)
       cell.format('row', nextRow.formats().row)
     })
@@ -608,11 +671,9 @@ class TableContainer extends Container {
 
     if (body == null || body.children.head == null) return
     const tableCells = this.descendants(TableCell)
+    const cellRects = measureRelativeRects(tableCells, editorWrapper)
     tableCells.forEach(cell => {
-      const cellRect = getRelativeRect(
-        cell.domNode.getBoundingClientRect(),
-        editorWrapper
-      )
+      const cellRect = cellRects.get(cell)
 
       if (isRight) {
         if (Math.abs(cellRect.x1 - compareRect.x1) < ERROR_LIMIT) {
@@ -672,7 +733,9 @@ class TableContainer extends Container {
     })
 
     // insert new tableCol
-    const tableCol = this.scroll.create(TableCol.blotName, true)
+    const tableCol = this.scroll.create(TableCol.blotName, {
+      width: getTableOptions(this.scroll).defaultColumnWidth,
+    })
     let colRef = isRight ? tableCols[colIndex].next : tableCols[colIndex]
     if (colRef) {
       tableColGroup.insertBefore(tableCol, colRef)
@@ -686,11 +749,9 @@ class TableContainer extends Container {
       affectedCells.push(cell)
     })
 
-    affectedCells.sort((cellA, cellB) => {
-      let y1 = cellA.domNode.getBoundingClientRect().y
-      let y2 = cellB.domNode.getBoundingClientRect().y
-      return y1 - y2
-    })
+    // read each cell's y once after all mutations, then sort by the cached key
+    // (instead of two getBoundingClientRect calls per comparison)
+    sortByMeasuredKey(affectedCells, cell => cell.domNode.getBoundingClientRect().y)
 
     this.updateTableWidth()
     return affectedCells
@@ -708,12 +769,13 @@ class TableContainer extends Container {
     let addBelowCells = []
     let modifiedCells = []
     let affectedCells = []
+    const tableRows = this.rows()
+    // snapshot rows and cells before any mutation
+    const rowRects = measureRelativeRects(tableRows, editorWrapper)
+    const cellRects = measureRelativeRects(tableCells, editorWrapper)
 
     tableCells.forEach(cell => {
-      const cellRect = getRelativeRect(
-        cell.domNode.getBoundingClientRect(),
-        editorWrapper
-      )
+      const cellRect = cellRects.get(cell)
 
       if (isDown) {
         if (Math.abs(cellRect.y1 - compareRect.y1) < ERROR_LIMIT) {
@@ -738,12 +800,7 @@ class TableContainer extends Container {
 
     // ordered table cells with rect.x, fix error for inserting
     // new table cell in complicated table with wrong order.
-    const sortFunc = (cellA, cellB) => {
-      let x1 = cellA.domNode.getBoundingClientRect().x
-      let x2 = cellB.domNode.getBoundingClientRect().x
-      return x1 - x2
-    }
-    addBelowCells.sort(sortFunc)
+    addBelowCells.sort((cellA, cellB) => cellRects.get(cellA).x - cellRects.get(cellB).x)
 
     addBelowCells.forEach(cell => {
       const cId = cellId()
@@ -770,11 +827,10 @@ class TableContainer extends Container {
       affectedCells.push(cell)
     })
 
-    const refRow = this.rows().find(row => {
-      let rowRect = getRelativeRect(
-        row.domNode.getBoundingClientRect(),
-        editorWrapper
-      )
+    // compareRect describes the pre-mutation layout, so match it against the
+    // pre-mutation row snapshot (newRow is not attached yet)
+    const refRow = tableRows.find(row => {
+      const rowRect = rowRects.get(row)
       if (isDown) {
         return Math.abs(rowRect.y - compareRect.y - compareRect.height) < ERROR_LIMIT
       } else {
@@ -783,8 +839,8 @@ class TableContainer extends Container {
     })
     body.insertBefore(newRow, refRow)
 
-    // reordering affectedCells
-    affectedCells.sort(sortFunc)
+    // reordering affectedCells: measure each x once after the row is inserted
+    sortByMeasuredKey(affectedCells, cell => cell.domNode.getBoundingClientRect().x)
     return affectedCells
   }
 
@@ -819,6 +875,14 @@ class TableContainer extends Container {
     let cellRowspan = 1
     let cellColspan = 1
 
+    // Snapshot every cell rect before any mutation. For each merged cell we look
+    // in the following rows for the first cell starting at the merged cell's
+    // right edge. Taking both edges from the same pre-mutation layout finds the
+    // same reference cell as re-measuring after every insertCell did, without a
+    // forced reflow per row and per cell.
+    const allCells = this.descendants(TableCell)
+    const cellRects = measureRelativeRects(allCells, editorWrapper)
+
     unmergingCells.forEach(tableCell => {
       cellFormats = tableCell.formats()
       cellRowspan = cellFormats.rowspan
@@ -836,18 +900,13 @@ class TableContainer extends Container {
       if (cellRowspan > 1) {
         let i = cellRowspan
         let nextRow = tableCell.row().next
+        // the merged cell's right edge, taken before it was split into columns
+        const compareRect = cellRects.get(tableCell)
         while (i > 1) {
           let refInNextRow = nextRow.children
             .reduce((result, cell) => {
-              let compareRect = getRelativeRect(
-                tableCell.domNode.getBoundingClientRect(),
-                editorWrapper
-              )
-              let cellRect = getRelativeRect(
-                cell.domNode.getBoundingClientRect(),
-                editorWrapper
-              )
-              if (Math.abs(compareRect.x1 - cellRect.x) < ERROR_LIMIT) {
+              const cellRect = cellRects.get(cell)
+              if (cellRect && Math.abs(compareRect.x1 - cellRect.x) < ERROR_LIMIT) {
                 result = cell
               }
               return result
@@ -924,6 +983,16 @@ TableColGroup.requiredContainer = TableContainer
 TableCol.requiredContainer = TableColGroup
 
 
+/**
+ * Sort items in place by a key that is read once per item (e.g. a layout
+ * measurement), instead of re-reading it inside the comparator.
+ */
+function sortByMeasuredKey(items, getKey) {
+  const keys = new Map(items.map(item => [item, getKey(item)]))
+  items.sort((a, b) => keys.get(a) - keys.get(b))
+  return items
+}
+
 function rowId() {
   const id = Math.random()
     .toString(36)
@@ -939,6 +1008,8 @@ function cellId() {
 }
 
 export {
+  getTableOptions,
+  setTableOptions,
   // blots
   TableCol,
   TableColGroup,

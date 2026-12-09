@@ -9,7 +9,9 @@ import { matchTable, matchTableCell, matchTableHeader } from './utils/node-match
 import { getEventComposedPath } from './utils/index'
 import {
   cellId,
+  getTableOptions,
   rowId,
+  setTableOptions,
   TableBody,
   TableCell,
   TableCellLine,
@@ -19,8 +21,8 @@ import {
   TableRow,
   TableViewWrapper,
 } from './formats/table';
-import { getColToolCellIndexByBoundary, getColToolCellIndexesByBoundary } from "src/utils/table-util";
-import { ERROR_LIMIT } from "src/contants";
+import { getSelectedColumnRange } from "src/utils/column-index";
+import { toCellLines } from "src/utils/cell-paste";
 
 const Module = Quill.import('core/module')
 const Delta = Quill.import('delta')
@@ -41,6 +43,10 @@ class BetterTablePlus extends Module {
 
   constructor(quill, options) {
     super(quill, options);
+    this.handleRootScroll = this.handleRootScroll.bind(this)
+
+    // defaultColumnWidth / fullWidth, read by the table blots and matchers
+    setTableOptions(quill.scroll, options)
 
     // handle click on quill-better-table
     this.quill.root.addEventListener('click', (evt) => {
@@ -70,7 +76,6 @@ class BetterTablePlus extends Module {
     // handle right click on quill-better-table
     this.quill.root.addEventListener('contextmenu', (evt) => {
       if (!this.table) return true
-      evt.preventDefault()
 
       // bugfix: evt.path is undefined in Safari, FF, Micro Edge
       const path = getEventComposedPath(evt)
@@ -94,6 +99,17 @@ class BetterTablePlus extends Module {
           node.getAttribute('data-row')
       })[0]
 
+      // Right click outside a table cell: keep the browser's own context menu
+      // and don't touch the table selection (cellNode would be undefined).
+      if (!tableNode || !cellNode) return
+      evt.preventDefault()
+
+      // Right click in a different table: move the table tools there first.
+      if (tableNode !== this.table) {
+        this.hideTableTools()
+        this.showTableTools(tableNode, quill, options)
+      }
+
       let isTargetCellSelected = this.tableSelection.selectedTds
         .map(tableCell => tableCell.domNode)
         .includes(cellNode)
@@ -109,23 +125,29 @@ class BetterTablePlus extends Module {
       if (this.tableOperationMenu)
         this.tableOperationMenu = this.tableOperationMenu.destroy()
 
-      if (tableNode) {
-        this.tableOperationMenu = new TableOperationMenu({
-          table: tableNode,
-          row: rowNode,
-          cell: cellNode,
-          left: evt.pageX,
-          top: evt.pageY,
-        }, quill, options.operationMenu)
-      }
+      this.tableOperationMenu = new TableOperationMenu({
+        table: tableNode,
+        row: rowNode,
+        cell: cellNode,
+        left: evt.pageX,
+        top: evt.pageY,
+      }, quill, options.operationMenu)
     }, false)
 
     // add keyboard binding：Backspace
     // prevent user hits backspace to delete table cell
-    const KeyBoard = quill.getModule('keyboard')
+    // Modifier keys are set to null so Shift/Ctrl/Alt/Meta + Backspace are
+    // guarded too; otherwise Quill's catch-all Backspace binding merges the
+    // line after the table into the last cell.
     quill.keyboard.addBinding(
-      { key: 'Backspace' },
-      {},
+      {
+        key: 'Backspace',
+        shiftKey: null,
+        ctrlKey: null,
+        altKey: null,
+        metaKey: null,
+      },
+      { collapsed: true },
       function (range, context) {
         if (range.index === 0 || this.quill.getLength() <= 1) return true;
         const [line] = this.quill.getLine(range.index);
@@ -140,9 +162,9 @@ class BetterTablePlus extends Module {
       })
     // since only one matched bindings callback will excute.
     // expected my binding callback excute first
-    // I changed the order of binding callbacks
-    let thisBinding = quill.keyboard.bindings.Backspace.pop()
-    quill.keyboard.bindings.Backspace.splice(0, 1, thisBinding)
+    // Move it to the front without dropping any existing Backspace binding.
+    const backspaceBindings = quill.keyboard.bindings.Backspace
+    backspaceBindings.unshift(backspaceBindings.pop())
 
     // add Matchers to match and render quill-better-table for initialization
     // or pasting
@@ -155,6 +177,34 @@ class BetterTablePlus extends Module {
     quill.clipboard.matchers = quill.clipboard.matchers.filter(matcher => {
       return matcher[0] !== 'tr'
     })
+
+    // Content pasted into a table cell becomes lines of that cell, so lists,
+    // quotes or several paragraphs don't split the table (#13). Quill passes
+    // the formats at the paste position to convert() only for user pastes.
+    const clipboard = quill.clipboard
+    const convert = clipboard.convert.bind(clipboard)
+    clipboard.convert = (data, formats = {}) => {
+      const cellLineFormat = formats[TableCellLine.blotName]
+      if (!cellLineFormat) return convert(data, formats)
+      const rest = Object.assign({}, formats)
+      delete rest[TableCellLine.blotName]
+      return toCellLines(convert(data, rest), cellLineFormat)
+    }
+    // dangerouslyPasteHTML(index, html) converts without formats, so handle
+    // a paste into a cell here too.
+    const dangerouslyPasteHTML = clipboard.dangerouslyPasteHTML.bind(clipboard)
+    clipboard.dangerouslyPasteHTML = (index, html, source) => {
+      if (typeof index === 'number') {
+        const cellLineFormat = quill.getFormat(index, 0)[TableCellLine.blotName]
+        if (cellLineFormat) {
+          const paste = toCellLines(convert({ html, text: '' }), cellLineFormat)
+          quill.updateContents(new Delta().retain(index).concat(paste), source || Quill.sources.API)
+          quill.setSelection(index + paste.length(), Quill.sources.SILENT)
+          return
+        }
+      }
+      dangerouslyPasteHTML(index, html, source)
+    }
   }
 
   getTable(range = this.quill.getSelection()) {
@@ -183,8 +233,9 @@ class BetterTablePlus extends Module {
     let delta = new Delta().retain(range.index)
     delta.insert('\n')
     // insert table column
+    const { defaultColumnWidth } = getTableOptions(this.quill.scroll)
     delta = new Array(columns).fill('\n').reduce((memo, text) => {
-      memo.insert(text, { 'table-col': true })
+      memo.insert(text, { 'table-col': { width: defaultColumnWidth } })
       return memo
     }, delta)
     // insert table cell line with empty line
@@ -201,24 +252,21 @@ class BetterTablePlus extends Module {
   }
 
   tableInsertColumn(columnType) {
-
     const tableContainer = Quill.find(this.table)
     const tableSelection = this.tableSelection;
     const tableColumnTool = this.columnTool;
-    const columnToolCells = tableColumnTool.colToolCells();
+    const isRight = columnType === "right";
 
-    let colIndex = getColToolCellIndexByBoundary(
-      columnToolCells,
-      tableSelection.boundary,
-      (cellRect, boundary) => {
-        return Math.abs(cellRect.x + cellRect.width - boundary.x1) <= ERROR_LIMIT;
-      },
-      tableSelection.quill.root.parentNode
-    );
+    // Resolve the column from the table structure, not from column tool
+    // geometry, which drifts after inserts and made "insert right" throw (#9).
+    const range = getSelectedColumnRange(tableContainer, tableSelection.selectedTds);
+    if (range == null) return;
+    const colIndex = isRight ? range.end : range.start;
+
     const newColumn = tableContainer.insertColumn(
       tableSelection.boundary,
       colIndex,
-      columnType === "right",
+      isRight,
       tableSelection.quill.root.parentNode
     );
 
@@ -277,16 +325,11 @@ class BetterTablePlus extends Module {
     const tableContainer = Quill.find(this.table);
     const tableSelection = this.tableSelection;
     const tableColumnTool = this.columnTool;
-    const columnToolCells = tableColumnTool.colToolCells();
 
-    let colIndexes = getColToolCellIndexesByBoundary(
-      columnToolCells,
-      tableSelection.boundary,
-      (cellRect, boundary) => {
-        return cellRect.x + ERROR_LIMIT > boundary.x && cellRect.x + cellRect.width - ERROR_LIMIT < boundary.x1;
-      },
-      tableSelection.quill.root.parentNode
-    );
+    const range = getSelectedColumnRange(tableContainer, tableSelection.selectedTds);
+    if (range == null) return;
+    const colIndexes = [];
+    for (let i = range.start; i <= range.end; i += 1) colIndexes.push(i);
 
     let isDeleteTable = tableContainer.deleteColumns(
       tableSelection.boundary,
@@ -309,9 +352,42 @@ class BetterTablePlus extends Module {
     this.table = table
     this.columnTool = new TableColumnTool(table, quill, options)
     this.tableSelection = new TableSelection(table, quill, options)
+    this.rootScroll = { left: quill.root.scrollLeft, top: quill.root.scrollTop }
+    this.quill.root.addEventListener('scroll', this.handleRootScroll, { passive: true })
+  }
+
+  // Keep the column tool and selection lines on the table while the editor
+  // itself scrolls (#10). The selection boundary is refreshed too, because
+  // row/column operations compare it with the cells' current positions.
+  handleRootScroll() {
+    if (this.scrollFrame) return
+    this.scrollFrame = requestAnimationFrame(() => {
+      this.scrollFrame = null
+      if (!this.table) return
+      const root = this.quill.root
+      const dx = root.scrollLeft - this.rootScroll.left
+      const dy = root.scrollTop - this.rootScroll.top
+      this.rootScroll = { left: root.scrollLeft, top: root.scrollTop }
+
+      this.columnTool && this.columnTool.updatePosition()
+      const tableSelection = this.tableSelection
+      if (tableSelection && tableSelection.selectedTds.length > 0) {
+        const b = tableSelection.boundary
+        b.x -= dx
+        b.x1 -= dx
+        b.y -= dy
+        b.y1 -= dy
+        tableSelection.repositionHelpLines()
+      }
+    })
   }
 
   hideTableTools() {
+    this.quill.root.removeEventListener('scroll', this.handleRootScroll, { passive: true })
+    if (this.scrollFrame) {
+      cancelAnimationFrame(this.scrollFrame)
+      this.scrollFrame = null
+    }
     this.columnTool && this.columnTool.destroy()
     this.tableSelection && this.tableSelection.destroy()
     this.tableOperationMenu && this.tableOperationMenu.destroy()
@@ -322,7 +398,15 @@ class BetterTablePlus extends Module {
   }
 }
 
+const defaultListAutofill = Quill.import('modules/keyboard').DEFAULTS.bindings['list autofill']
+
 BetterTablePlus.keyboardBindings = {
+  // Quill turns "- " / "1. " at the start of a line into a list. Lists are
+  // not allowed in table cells (#13), so keep the typed text there instead.
+  'list autofill': defaultListAutofill && Object.assign({}, defaultListAutofill, {
+    format: Object.assign({}, defaultListAutofill.format, { 'table-cell-line': false }),
+  }),
+
   'table-cell-line backspace': {
     key: 'Backspace',
     format: ['table-cell-line'],

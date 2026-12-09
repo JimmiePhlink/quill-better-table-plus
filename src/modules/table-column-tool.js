@@ -1,5 +1,6 @@
 import Quill from 'quill'
 import { css } from '../utils'
+import { clipToScrollArea } from '../utils/viewport'
 import { CELL_MIN_WIDTH, COL_TOOL_CELL_HEIGHT, COL_TOOL_HEIGHT, PRIMARY_COLOR } from "src/contants";
 
 export default class TableColumnTool {
@@ -15,19 +16,30 @@ export default class TableColumnTool {
 
   initColTool() {
     const parent = this.quill.root.parentNode
-    const containerRect = parent.getBoundingClientRect()
-    const tableViewRect = this.table.parentNode.getBoundingClientRect()
 
     this.domNode = document.createElement('div')
     this.domNode.classList.add('qlbt-col-tool')
+    // the tool cells are sized in % of the tool width, so set it first
+    this.updatePosition()
     this.updateToolCells()
     parent.appendChild(this.domNode)
+    clipToScrollArea([this.domNode], this.quill.root)
+  }
+
+  // Place the tool just above the table. Called again when the editor
+  // scrolls, so the tool follows the table (#10).
+  updatePosition() {
+    const parent = this.quill.root.parentNode
+    const containerRect = parent.getBoundingClientRect()
+    const tableViewRect = this.table.parentNode.getBoundingClientRect()
+
     css(this.domNode, {
       width: `${tableViewRect.width}px`,
       height: `${COL_TOOL_HEIGHT}px`,
       left: `${tableViewRect.left - containerRect.left + parent.scrollLeft}px`,
       top: `${tableViewRect.top - containerRect.top + parent.scrollTop - COL_TOOL_HEIGHT - 5}px`,
     })
+    clipToScrollArea([this.domNode], this.quill.root)
   }
 
   createToolCell(isClassName = true) {
@@ -49,35 +61,45 @@ export default class TableColumnTool {
     const CellsInFirstRow = tableContainer.children.tail.children.head.children
     const tableCols = tableContainer.colGroup().children
 
-    const tableWidth = tableContainer.children.tail.domNode.clientWidth
-
     const cellsNumber = computeCellsNumber(CellsInFirstRow)
     let existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'))
-
     const totalCount = Math.max(cellsNumber, existCells.length)
+
+    // Pass 1 (reads only): measure the table and every column once, walking
+    // the colgroup linked list a single time instead of calling at(index) per
+    // column.
+    // Tool cell widths are % of the tool, which spans the table's wrapper.
+    // A table narrower or wider than its wrapper (fullWidth: false) still
+    // gets tool cells that line up with its columns.
+    const tableWidth = parseFloat(this.domNode.style.width) ||
+      tableContainer.children.tail.domNode.clientWidth
+    const colWidths = []
+    tableCols.forEach(col => {
+      if (colWidths.length < totalCount) {
+        colWidths.push(col.domNode.clientWidth)
+      }
+    })
+    const widthRate = index => {
+      const colWidth = colWidths[index]
+      return `${(colWidth / tableWidth * 100).toFixed(2)}%`
+    }
+
+    // Pass 2 (writes only): create, update or remove tool cells.
     for (let index = 0; index < totalCount; index++) {
-      let col = tableCols.at(index)
-      let colWidth = col && col.attributes.domNode.clientWidth
-      // if cell already exist
-      let toolCell = null
       if (!existCells[index]) {
-        toolCell = this.createToolCell(index + 1 !== totalCount)
+        const toolCell = this.createToolCell(index + 1 !== totalCount)
+        // set tool cell min-width
+        css(toolCell, {
+          'min-width': widthRate(index),
+        })
         this.domNode.appendChild(toolCell)
         this.addColCellHolderHandler(toolCell)
-        // set tool cell min-width
-        const colWidthRate = (colWidth / tableWidth * 100).toFixed(2)
-        css(toolCell, {
-          'min-width': `${colWidthRate}%`,
-        })
-      } else if (existCells[index] && index >= cellsNumber) {
+      } else if (index >= cellsNumber) {
         existCells[index].remove()
       } else {
-        toolCell = existCells[index]
-        const colWidthRate = (colWidth / tableWidth * 100).toFixed(2)
-
         // set tool cell min-width
-        css(toolCell, {
-          'min-width': `${colWidthRate}%`,
+        css(existCells[index], {
+          'min-width': widthRate(index),
         })
       }
     }
@@ -96,6 +118,7 @@ export default class TableColumnTool {
     let x = 0
     let delta = 0
     let width0 = 0
+    let nextWidth0 = null
     // helpLine relation varrible
     let tableRect = {}
     let cellRect = {}
@@ -112,6 +135,10 @@ export default class TableColumnTool {
         } else {
           delta = CELL_MIN_WIDTH - width0
         }
+        // keep the neighbouring column at least CELL_MIN_WIDTH wide
+        if (nextWidth0 !== null && nextWidth0 - delta < CELL_MIN_WIDTH) {
+          delta = nextWidth0 - CELL_MIN_WIDTH
+        }
 
         css($helpLine, {
           'left': `${cellRect.left + cellRect.width - 1 + delta}px`,
@@ -121,33 +148,44 @@ export default class TableColumnTool {
 
     const handleMouseup = e => {
       e.preventDefault()
-      const existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'))
-      const colIndex = existCells.indexOf(cell)
-      const colBlot = tableContainer.colGroup().children.at(colIndex)
-      const nextColBlot = colBlot.next
-      const nextCell = nextColBlot.domNode
-      const nextCellWidth = nextCell.clientWidth
-
-      if (dragging) {
-        colBlot.format('width', width0 + delta)
-        nextColBlot.format('width', nextCellWidth - delta)
-        css(cell, { 'min-width': `${width0 + delta}px` })
-        css(nextCell, { 'min-width': `${nextCellWidth - delta}px` })
-
-        x0 = 0
-        x = 0
-        delta = 0
-        width0 = 0
-        dragging = false
-        $holder.classList.remove('dragging')
-      }
-
+      // Always detach the drag listeners and the help line first, so an error
+      // below can't leave the line stuck to the cursor.
       document.removeEventListener('mousemove', handleDrag, false)
       document.removeEventListener('mouseup', handleMouseup, false)
+      if ($helpLine) $helpLine.remove()
+      $helpLine = null
       tableRect = {}
       cellRect = {}
-      $helpLine.remove()
-      $helpLine = null
+
+      if (dragging) {
+        const existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'))
+        const colIndex = existCells.indexOf(cell)
+        const colBlot = tableContainer.colGroup().children.at(colIndex)
+        const nextColBlot = colBlot ? colBlot.next : null
+
+        // The last column has no right-hand neighbour: only resize the
+        // column itself instead of reading `colBlot.next` and throwing.
+        const nextCell = nextColBlot ? nextColBlot.domNode : null
+        const nextCellWidth = nextCell ? nextCell.clientWidth : 0
+
+        if (colBlot) {
+          colBlot.format('width', width0 + delta)
+          css(cell, { 'min-width': `${width0 + delta}px` })
+        }
+        if (nextColBlot) {
+          nextColBlot.format('width', nextCellWidth - delta)
+          css(nextCell, { 'min-width': `${nextCellWidth - delta}px` })
+        }
+      }
+
+      x0 = 0
+      x = 0
+      delta = 0
+      width0 = 0
+      nextWidth0 = null
+      dragging = false
+      $holder.classList.remove('dragging')
+
       tableContainer.updateTableWidth()
 
       const tableSelection = this.quill.getModule('better-table-plus').tableSelection
@@ -176,6 +214,9 @@ export default class TableColumnTool {
       dragging = true
       x0 = e.clientX
       width0 = cellRect.width
+      const existCells = Array.from(this.domNode.querySelectorAll('.qlbt-col-tool-cell'))
+      const colBlot = tableContainer.colGroup().children.at(existCells.indexOf(cell))
+      nextWidth0 = colBlot && colBlot.next ? colBlot.next.domNode.clientWidth : null
       $holder.classList.add('dragging')
     }
     if ($holder !== null) {
