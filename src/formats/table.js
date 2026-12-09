@@ -54,12 +54,25 @@ function getTableModule(scroll) {
 
 const CELL_IDENTITY_KEYS = ["row", "cell"]
 const CELL_ATTRIBUTES = ["rowspan", "colspan"]
+// Built once: formats()/format() run per cell line on every delta.
+const CELL_LINE_KEYS = CELL_ATTRIBUTES.concat(CELL_IDENTITY_KEYS)
+const CELL_LINE_FORMAT_KEYS = CELL_LINE_KEYS.concat(['cell-bg'])
 const CELL_DEFAULT = {
   rowspan: 1,
   colspan: 1,
 }
 // block formats a table cell line can't turn into (see TableCellLine.format)
 const BLOCKED_CELL_FORMATS = ["list", "blockquote", "code-block"]
+
+// The cell id as the cell line/header formats() report it (missing or empty
+// is undefined), and the row id as TableCell.formats() reports it.
+function cellIdOf(blot) {
+  return blot.domNode.getAttribute('data-cell') || undefined
+}
+
+function rowIdOf(blot) {
+  return blot.domNode.getAttribute('data-row')
+}
 
 class TableCellLine extends Block {
   static create(value) {
@@ -84,17 +97,16 @@ class TableCellLine extends Block {
 
   static formats(domNode) {
     const formats = {}
-
-    return CELL_ATTRIBUTES.concat(CELL_IDENTITY_KEYS).concat(['cell-bg']).reduce((formats, attribute) => {
-      if (domNode.hasAttribute(`data-${attribute}`)) {
-        formats[attribute] = domNode.getAttribute(`data-${attribute}`) || undefined
-      }
-      return formats
-    }, formats)
+    for (let i = 0; i < CELL_LINE_FORMAT_KEYS.length; i += 1) {
+      const attribute = CELL_LINE_FORMAT_KEYS[i]
+      const value = domNode.getAttribute(`data-${attribute}`)
+      if (value !== null) formats[attribute] = value || undefined
+    }
+    return formats
   }
 
   format(name, value) {
-    if (CELL_ATTRIBUTES.concat(CELL_IDENTITY_KEYS).indexOf(name) > -1) {
+    if (CELL_LINE_KEYS.indexOf(name) > -1) {
       if (value) {
         this.domNode.setAttribute(`data-${name}`, value)
       } else {
@@ -159,14 +171,13 @@ TableCellLine.tagName = "P"
 class TableCell extends Container {
   checkMerge() {
     if (super.checkMerge() && this.next.children.head != null) {
-      const thisHead = this.children.head.formats()[this.children.head.statics.blotName]
-      const thisTail = this.children.tail.formats()[this.children.tail.statics.blotName]
-      const nextHead = this.next.children.head.formats()[this.next.children.head.statics.blotName]
-      const nextTail = this.next.children.tail.formats()[this.next.children.tail.statics.blotName]
+      // Read the ids straight from the DOM: building four formats objects
+      // per optimize pass adds up on large tables.
+      const cell = cellIdOf(this.children.head)
       return (
-        thisHead.cell === thisTail.cell &&
-        thisHead.cell === nextHead.cell &&
-        thisHead.cell === nextTail.cell
+        cell === cellIdOf(this.children.tail) &&
+        cell === cellIdOf(this.next.children.head) &&
+        cell === cellIdOf(this.next.children.tail)
       )
     }
     return false
@@ -306,15 +317,11 @@ TableCell.tagName = "TD"
 class TableRow extends Container {
   checkMerge() {
     if (super.checkMerge() && this.next.children.head != null) {
-      const thisHead = this.children.head.formats()
-      const thisTail = this.children.tail.formats()
-      const nextHead = this.next.children.head.formats()
-      const nextTail = this.next.children.tail.formats()
-
+      const row = rowIdOf(this.children.head)
       return (
-        thisHead.row === thisTail.row &&
-        thisHead.row === nextHead.row &&
-        thisHead.row === nextTail.row
+        row === rowIdOf(this.children.tail) &&
+        row === rowIdOf(this.next.children.head) &&
+        row === rowIdOf(this.next.children.tail)
       )
     }
     return false
@@ -956,22 +963,8 @@ TableContainer.className = "quill-better-table"
 TableContainer.tagName = "TABLE"
 
 class TableViewWrapper extends Container {
-  constructor(scroll, domNode) {
-    super(scroll, domNode)
-    const quill = Quill.find(scroll.domNode.parentNode)
-    domNode.addEventListener('scroll', (e) => {
-      const tableModule = quill.getModule('better-table-plus')
-      if (tableModule.columnTool) {
-        tableModule.columnTool.domNode.scrollLeft = e.target.scrollLeft
-      }
-
-      if (tableModule.tableSelection &&
-        tableModule.tableSelection.selectedTds.length > 0) {
-        tableModule.tableSelection.repositionHelpLines()
-      }
-    }, false)
-  }
-
+  // The wrapper's horizontal scroll is handled by the module, on the wrapper
+  // of the table whose tools are shown only (see showTableTools).
   table() {
     return this.children.head
   }
@@ -1027,6 +1020,7 @@ function cellId() {
 }
 
 export {
+  CELL_LINE_KEYS,
   getTableOptions,
   setTableOptions,
   setTableModule,
