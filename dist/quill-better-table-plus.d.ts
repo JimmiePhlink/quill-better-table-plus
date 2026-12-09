@@ -57,6 +57,10 @@ declare module '@jimmiephlink/quill-better-table-plus' {
     insertTable(rows: number, columns: number): void;
     getTable(): any;
     deleteTable(): void;
+    /*
+     * The operations below work on the cell the cursor is in, or on the cells
+     * selected by dragging. Outside a table they do nothing.
+     */
     insertRowAbove(): void;
     insertRowBelow(): void;
     insertColumnLeft(): void;

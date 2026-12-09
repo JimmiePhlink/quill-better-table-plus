@@ -7,7 +7,7 @@ import TableToolbarPicker from './modules/table-toolbar-picker'
 // import table node matchers
 import { matchTable, matchTableCell, matchTableHeader } from './utils/node-matchers'
 
-import { getEventComposedPath } from './utils/index'
+import { getEventComposedPath, measureRelativeRects } from './utils/index'
 import {
   cellId,
   getTableOptions,
@@ -25,6 +25,7 @@ import {
 } from './formats/table';
 import { getSelectedColumnRange } from "src/utils/column-index";
 import { toCellLines } from "src/utils/cell-paste";
+import { ERROR_LIMIT } from "src/contants";
 
 const Module = Quill.import('core/module')
 const Delta = Quill.import('delta')
@@ -269,7 +270,43 @@ class BetterTablePlus extends Module {
     this.quill.setSelection(range.index + columns + 1, Quill.sources.API)
   }
 
+  // The API methods below work on the selected cells. A single click into
+  // a table selects nothing (the selection tool only exists after that first
+  // click), typing clears the selection, and the cursor can move by keyboard
+  // or code. So, before each operation, select the cell the cursor is in when
+  // it is not part of the current selection, showing the table tools on its
+  // table first if needed. Returns false when there is nothing to work on.
+  prepareSelection({ needCells = true } = {}) {
+    const quill = this.quill
+    const range = quill.getSelection() ||
+      (quill.selection && (quill.selection.lastRange || quill.selection.savedRange))
+    const [table, , cell] = this.getTable(range)
+
+    if (table && cell) {
+      if (this.table !== table.domNode) {
+        if (this.table) this.hideTableTools()
+        this.showTableTools(table.domNode, quill, this.options)
+      }
+      const selectedTds = this.tableSelection.selectedTds
+      // keep a selection of several cells made by dragging; otherwise
+      // follow the cursor
+      if (selectedTds.length <= 1 && !selectedTds.includes(cell)) {
+        const rect = cell.domNode.getBoundingClientRect()
+        this.tableSelection.setSelection(rect, rect)
+      }
+    }
+
+    if (!this.table || (needCells &&
+      (!this.tableSelection || this.tableSelection.selectedTds.length === 0))) {
+      // eslint-disable-next-line no-console
+      console.warn('better-table-plus: put the cursor in a table cell or select cells first.')
+      return false
+    }
+    return true
+  }
+
   tableInsertColumn(columnType) {
+    if (!this.prepareSelection()) return
     const tableContainer = Quill.find(this.table)
     const tableSelection = this.tableSelection;
     const tableColumnTool = this.columnTool;
@@ -306,6 +343,7 @@ class BetterTablePlus extends Module {
   }
 
   tableInsertRow(rowType) {
+    if (!this.prepareSelection()) return
     const tableContainer = Quill.find(this.table);
     const tableSelection = this.tableSelection;
 
@@ -331,6 +369,7 @@ class BetterTablePlus extends Module {
   }
 
   deleteRow() {
+    if (!this.prepareSelection()) return
     const tableContainer = Quill.find(this.table);
     const tableSelection = this.tableSelection;
 
@@ -340,6 +379,7 @@ class BetterTablePlus extends Module {
   }
 
   deleteColumn() {
+    if (!this.prepareSelection()) return
     const tableContainer = Quill.find(this.table);
     const tableSelection = this.tableSelection;
     const tableColumnTool = this.columnTool;
@@ -362,8 +402,65 @@ class BetterTablePlus extends Module {
   }
 
   deleteTable() {
+    if (!this.prepareSelection({ needCells: false })) return
     const tableContainer = Quill.find(this.table);
     tableContainer.tableDestroy();
+  }
+
+  // Merge the selected cells into one. Used by the operation menu too.
+  mergeCells() {
+    if (this.prepareSelection()) this.mergeSelectedCells()
+  }
+
+  // mergeCells without the cursor check; the operation menu has already
+  // selected the right-clicked cells.
+  mergeSelectedCells() {
+    const quill = this.quill
+    const tableSelection = this.tableSelection
+    const { boundary, selectedTds } = tableSelection
+    if (selectedTds.length < 2) return
+
+    const tableContainer = Quill.find(this.table)
+    const editorWrapper = quill.root.parentNode
+    // measure rows and column tool cells in one pass before mutating
+    const rows = tableContainer.rows()
+    const rowRects = measureRelativeRects(rows, editorWrapper)
+    const colToolCells = this.columnTool.colToolCells()
+    const colToolCellRects = measureRelativeRects(colToolCells, editorWrapper, cell => cell)
+
+    // rowspan of the merged cell = number of selected rows
+    const rowspan = rows.reduce((sum, row) => {
+      const rect = rowRects.get(row)
+      return rect.y > boundary.y - ERROR_LIMIT &&
+        rect.y + rect.height < boundary.y + boundary.height + ERROR_LIMIT
+        ? sum + 1 : sum
+    }, 0)
+    // colspan of the merged cell = number of selected columns
+    const colspan = colToolCells.reduce((sum, cell) => {
+      const rect = colToolCellRects.get(cell)
+      return rect.x > boundary.x - ERROR_LIMIT &&
+        rect.x + rect.width < boundary.x + boundary.width + ERROR_LIMIT
+        ? sum + 1 : sum
+    }, 0)
+
+    const mergedCell = tableContainer.mergeCells(
+      boundary, selectedTds, rowspan, colspan, editorWrapper
+    )
+    quill.update(Quill.sources.USER)
+    const rect = mergedCell.domNode.getBoundingClientRect()
+    tableSelection.setSelection(rect, rect)
+  }
+
+  // Split the selected merged cells back into single cells.
+  unmergeCells() {
+    if (this.prepareSelection()) this.unmergeSelectedCells()
+  }
+
+  unmergeSelectedCells() {
+    const tableContainer = Quill.find(this.table)
+    tableContainer.unmergeCells(this.tableSelection.selectedTds, this.quill.root.parentNode)
+    this.quill.update(Quill.sources.USER)
+    this.tableSelection.clearSelection()
   }
 
   showTableTools(table, quill, options) {

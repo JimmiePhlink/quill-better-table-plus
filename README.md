@@ -222,6 +222,21 @@ which a table cell can't hold, so a list line in a cell stays a cell line and ke
 and the bullets and numbers are drawn by `quill-better-table-plus.css`, so load that stylesheet wherever the HTML is
 shown. Checklists are not supported in cells and become bullets.
 
+## Table operations from code
+
+The module has the same operations as the right-click menu:
+`insertColumnLeft()`, `insertColumnRight()`, `insertRowAbove()`, `insertRowBelow()`,
+`deleteColumn()`, `deleteRow()`, `mergeCells()`, `unmergeCells()` and `deleteTable()`.
+
+```javascript
+const tableModule = quill.getModule('better-table-plus')
+tableModule.insertColumnRight()
+```
+
+They work on the cell the cursor is in. If several cells are selected by
+dragging, they work on that selection instead (`mergeCells()` needs at least
+two cells). With the cursor outside a table they do nothing and log a warning.
+
 ## Getting HTML
 
 Tables are stored in the Delta as line formats (`table-col`, `table-cell-line`), which generic Delta renderers such
