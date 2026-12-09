@@ -1,23 +1,26 @@
 import { getRelativeRect } from "src/utils/index";
 
 function getColToolCellIndexByBoundary(cells, boundary, conditionFn, container) {
-  return cells.reduce((findIndex, cell) => {
-    let cellRect = getRelativeRect(cell.getBoundingClientRect(), container)
+  const containerRect = container.getBoundingClientRect()
+  return cells.reduce((findIndex, cell, index) => {
+    let cellRect = getRelativeRect(cell.getBoundingClientRect(), container, containerRect)
     if (conditionFn(cellRect, boundary)) {
-      findIndex = cells.indexOf(cell)
+      findIndex = index
     }
     return findIndex
   }, false)
 }
 
 function getColToolCellIndexesByBoundary(cells, boundary, conditionFn, container) {
-  return cells.reduce((findIndexes, cell) => {
+  const containerRect = container.getBoundingClientRect()
+  return cells.reduce((findIndexes, cell, index) => {
     let cellRect = getRelativeRect(
       cell.getBoundingClientRect(),
-      container
+      container,
+      containerRect
     )
     if (conditionFn(cellRect, boundary)) {
-      findIndexes.push(cells.indexOf(cell))
+      findIndexes.push(index)
     }
     return findIndexes
   }, [])
